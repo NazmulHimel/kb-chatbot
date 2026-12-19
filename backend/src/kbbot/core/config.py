@@ -58,7 +58,7 @@ class LLMSettings(BaseModel):
     """Chat model provider (OpenAI-compatible API) and optional fallback."""
 
     provider: Literal["groq", "ollama"] = "groq"
-    model: str = "llama-3.3-70b-versatile"
+    model: str = "openai/gpt-oss-120b"
     base_url: str = "https://api.groq.com/openai/v1"
     api_key: SecretStr | None = None
     timeout: float = Field(default=30.0, gt=0)

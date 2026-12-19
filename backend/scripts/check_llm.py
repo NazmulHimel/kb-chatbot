@@ -23,7 +23,7 @@ async def main() -> int:
     llm = build_llm(settings)
     try:
         result = await llm.complete(
-            [LLMMessage("user", "Reply with exactly: KB Chatbot is connected.")], max_tokens=20
+            [LLMMessage("user", "Reply with exactly: KB Chatbot is connected.")], max_tokens=200
         )
     except DomainError as exc:
         sys.stdout.write(f"FAILED: {type(exc).__name__}: {exc.message}\n")
