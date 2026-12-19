@@ -19,7 +19,11 @@ from kbbot.domain.models import ParsedDocument, TextChunk, freeze
 
 _HEADING = re.compile(r"^(?P<hashes>#{1,6})\s+(?P<text>.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
-_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+# Numbered items have at most 3 digits, so a paragraph starting "2023. That year" is prose.
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+")
+_CONTINUATION = re.compile(r"^\s+\S")
+# "1." at the very start of a sentence numbers it ("1. Introduction"); it does not end one.
+_NUMBER_MARKER = re.compile(r"\d{1,3}")
 _TABLE_ROW = re.compile(r"^\s*\|")
 # Latin sentence ends need whitespace after them (so "3.5" and "example.com" stay whole);
 # the Bangla danda "।" (and double danda "॥") ends a sentence even without a space.
@@ -78,7 +82,7 @@ def _is_abbreviation(before: str, terminator: str, next_char: str) -> bool:
     """A lone "." after a known abbreviation, or followed by a lower-case word ("5 p.m. ship")."""
     if terminator != ".":
         return False
-    if next_char.islower():
+    if next_char.islower() or _NUMBER_MARKER.fullmatch(before.strip()):
         return True
     last_word = before.rsplit(maxsplit=1)[-1] if before.strip() else ""
     return last_word.lower().rstrip(".") in _ABBREVIATIONS
@@ -175,10 +179,10 @@ class StructureAwareChunker:
         return path
 
     def _prefix_and_budget(self, title: str, path: tuple[str, ...]) -> tuple[str, int]:
-        prefix = _PATH_SEPARATOR.join((title, *path))
+        prefix = _PATH_SEPARATOR.join(p for p in (title, *path) if p.strip())
         budget = self._size - self._counter.count(prefix)
         if budget < self._size // 2 and path:  # very deep or long headings: keep the nearest
-            prefix = _PATH_SEPARATOR.join((title, path[-1]))
+            prefix = _PATH_SEPARATOR.join(p for p in (title, path[-1]) if p.strip())
             budget = self._size - self._counter.count(prefix)
         return prefix, max(budget, self._size // 2)
 
@@ -189,7 +193,7 @@ class StructureAwareChunker:
             lines = block.splitlines()
             if _FENCE.match(lines[0]):
                 parts, joiner = [block], LINE
-            elif all(_TABLE_ROW.match(line) for line in lines) or _LIST_ITEM.match(lines[0]):
+            elif _is_table(lines) or _is_list(lines):
                 parts, joiner = lines, LINE  # tables and lists break between rows/items
             else:
                 parts, joiner = split_sentences(block), SPACE
@@ -203,19 +207,23 @@ class StructureAwareChunker:
         if tokens <= budget:
             yield _Piece(text, joiner, tokens)
             return
+        # Words are counted once each and summed (linear time); spaces cost no tokens.
         words: list[str] = []
+        used = 0
         for word in text.split(" "):
-            if self._counter.count(word) > budget:
+            word_tokens = self._counter.count(word)
+            if word_tokens > budget:
                 if words:
                     yield self._piece(" ".join(words), joiner)
-                    joiner, words = SPACE, []
+                    joiner, words, used = SPACE, [], 0
                 yield from self._split_long_word(word, joiner, budget)
                 joiner = SPACE
                 continue
-            if words and self._counter.count(" ".join([*words, word])) > budget:
+            if words and used + word_tokens > budget:
                 yield self._piece(" ".join(words), joiner)
-                joiner, words = SPACE, []
+                joiner, words, used = SPACE, [], 0
             words.append(word)
+            used += word_tokens
         if words:
             yield self._piece(" ".join(words), joiner)
 
@@ -250,6 +258,21 @@ class StructureAwareChunker:
             used += piece.tokens
         if current:
             yield _join(current)
+
+
+def _is_table(lines: list[str]) -> bool:
+    return all(_TABLE_ROW.match(line) for line in lines)
+
+
+def _is_list(lines: list[str]) -> bool:
+    """Every line is an item or an indented continuation.
+
+    A hard-wrapped PDF paragraph that merely starts with "1. Introduction" is prose: its
+    other lines are neither items nor indented.
+    """
+    return bool(_LIST_ITEM.match(lines[0])) and all(
+        _LIST_ITEM.match(line) or _CONTINUATION.match(line) for line in lines[1:]
+    )
 
 
 def _tail(pieces: list[_Piece], budget: int) -> list[_Piece]:

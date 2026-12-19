@@ -213,6 +213,55 @@ def test_every_word_survives_chunking() -> None:
     assert source_words <= chunked_words
 
 
+def test_hard_wrapped_pdf_paragraph_starting_with_number_is_prose() -> None:
+    pdf_text = (
+        "1. Introduction\nOur store ships across Bangladesh. Orders are packed within one\n"
+        "business day and handed to the courier. Delivery inside Dhaka takes two\ndays."
+    )
+    chunks = chunker(size=20).chunk(doc(pdf_text, title="T"))
+    bodies = [body(c) for c in chunks]
+
+    assert bodies[0].startswith("1. Introduction Our store ships across Bangladesh.")
+    assert all(b.endswith(".") for b in bodies)  # no chunk ends mid-sentence
+    assert "Delivery inside Dhaka takes two days." in bodies[-1]
+
+
+def test_paragraph_starting_with_a_year_is_prose() -> None:
+    assert split_sentences("2023. That year we opened. Then more.") == [
+        "2023.",
+        "That year we opened.",
+        "Then more.",
+    ]
+    # budget = 5 - 1 (prefix "T") = 4 words. Treated as a list item, the paragraph would be
+    # hard-split by words ("2023. We opened. Then" / "we grew."); as prose it splits at a
+    # sentence end.
+    chunks = chunker(size=5).chunk(doc("2023. We opened. Then we grew.", title="T"))
+    assert [body(c) for c in chunks] == ["2023. We opened.", "Then we grew."]
+
+
+def test_real_lists_with_indented_continuations_split_by_line() -> None:
+    items = "1. Pack the item\n   in its box.\n2. Print the label.\n10) Drop it off."
+    chunks = chunker(size=12).chunk(doc(items, title="T"))
+    assert "\n".join(body(c) for c in chunks).splitlines() == items.splitlines()
+
+
+def test_long_unpunctuated_text_is_chunked_in_linear_time() -> None:
+    import time
+
+    words = " ".join(f"word{i}" for i in range(60_000))
+    started = time.perf_counter()
+    chunks = StructureAwareChunker(chunk_size=512, chunk_overlap=64).chunk(doc(words))
+    elapsed = time.perf_counter() - started
+
+    assert len(chunks) > 100
+    assert elapsed < 1.5  # was ~3 s with quadratic re-counting
+
+
+def test_empty_title_leaves_no_dangling_separator() -> None:
+    chunks = chunker().chunk(doc("# Fees\n\nNone.", title=""))
+    assert chunks[0].text == "Fees\n\nNone."
+
+
 def test_empty_document_has_no_chunks() -> None:
     assert chunker().chunk(doc("")) == []
     assert chunker().chunk(doc("# Only a heading")) == []
