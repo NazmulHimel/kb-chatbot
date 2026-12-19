@@ -139,6 +139,19 @@ class SqlDocumentRepository:
             )
             session.add_all(mappers.chunk_to_row(c) for c in chunks)
 
+    async def save_document_with_chunks(self, document: Document, chunks: Sequence[Chunk]) -> None:
+        async with self._sessions.begin() as session:
+            await session.merge(mappers.document_to_row(document))
+            # Chunks reference the document (FK). Autoflush before the DELETE below would also
+            # write it first; flushing explicitly keeps that order from depending on it.
+            await session.flush()
+            await session.execute(
+                delete(ChunkRow).where(
+                    ChunkRow.tenant_id == document.tenant_id, ChunkRow.document_id == document.id
+                )
+            )
+            session.add_all(mappers.chunk_to_row(c) for c in chunks)
+
     async def list_chunks(self, tenant_id: str, document_id: str) -> list[Chunk]:
         async with self._sessions() as session:
             rows = await session.scalars(

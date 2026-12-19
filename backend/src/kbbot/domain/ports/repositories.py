@@ -76,6 +76,10 @@ class DocumentRepository(Protocol):
         """Replace all chunks of a document."""
         ...
 
+    async def save_document_with_chunks(self, document: Document, chunks: Sequence[Chunk]) -> None:
+        """Insert or update a document and replace its chunks in one transaction."""
+        ...
+
     async def list_chunks(self, tenant_id: str, document_id: str) -> list[Chunk]:
         """Chunks of a document in position order."""
         ...

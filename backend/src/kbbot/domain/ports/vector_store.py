@@ -15,8 +15,10 @@ class VectorStorePort(Protocol):
         """Insert or replace records (by ``id``) atomically."""
         ...
 
-    async def delete_by_document(self, tenant_id: str, document_id: str) -> int:
-        """Delete every record of a document; return how many were removed."""
+    async def delete_by_document(
+        self, tenant_id: str, document_id: str, *, keep_ids: Sequence[str] = ()
+    ) -> int:
+        """Delete the records of a document except ``keep_ids``; return how many were removed."""
         ...
 
     async def delete_ids(self, tenant_id: str, ids: Sequence[str]) -> int:

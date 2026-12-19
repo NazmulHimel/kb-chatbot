@@ -111,6 +111,15 @@ async def test_delete_by_document_removes_vectors_and_text(seeded: SqliteVecStor
     assert await seeded.search_keyword("refund shipping", "t1", CHUNK, k=5) == []
 
 
+async def test_delete_by_document_keeps_listed_ids(seeded: SqliteVecStore) -> None:
+    await seeded.upsert([record("refund_v2", "Refund policy v2", unit(1, 1, 0, 0))])
+
+    assert await seeded.delete_by_document("t1", "d1", keep_ids=["refund_v2"]) == 2
+    hits = await seeded.search_keyword("refund", "t1", CHUNK, k=10)
+    assert [h.id for h in hits] == ["refund_v2"]
+    assert await seeded.delete_by_document("t1", "d1", keep_ids=["refund_v2"]) == 0
+
+
 async def test_delete_ids(seeded: SqliteVecStore) -> None:
     assert await seeded.delete_ids("t1", ["shipping", "other"]) == 1
     assert await seeded.delete_ids("t1", []) == 0

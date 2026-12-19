@@ -178,11 +178,14 @@ class InMemoryVectorStore:
         for record in records:
             self.records[record.id] = record
 
-    async def delete_by_document(self, tenant_id: str, document_id: str) -> int:
+    async def delete_by_document(
+        self, tenant_id: str, document_id: str, *, keep_ids: Sequence[str] = ()
+    ) -> int:
+        keep = set(keep_ids)
         doomed = [
             r.id
             for r in self.records.values()
-            if r.tenant_id == tenant_id and r.document_id == document_id
+            if r.tenant_id == tenant_id and r.document_id == document_id and r.id not in keep
         ]
         for record_id in doomed:
             del self.records[record_id]
@@ -308,6 +311,10 @@ class InMemoryDocumentRepository:
         }
         for chunk in chunks:
             self.chunks[chunk.id] = chunk
+
+    async def save_document_with_chunks(self, document: Document, chunks: Sequence[Chunk]) -> None:
+        await self.save_document(document)
+        await self.replace_chunks(document.tenant_id, document.id, chunks)
 
     async def list_chunks(self, tenant_id: str, document_id: str) -> list[Chunk]:
         found = [

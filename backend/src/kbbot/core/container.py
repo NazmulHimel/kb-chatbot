@@ -9,6 +9,8 @@ from typing import Literal
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kbbot.application.ingestion.chunker import StructureAwareChunker
+from kbbot.application.ingestion.delete_document import DeleteDocument
+from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.ports import (
     ChunkerPort,
@@ -85,6 +87,26 @@ class Container:
             return "ok"
         current = await current_revision(self.app_db_engine)
         return "ok" if current == self.migration_head else "outdated"
+
+    # Use cases are cheap and stateless: built on access from the current ports, so tests can
+    # swap a port (e.g. a fake embedder) after the container is built.
+
+    @property
+    def ingest_document(self) -> IngestDocument:
+        """Parse, chunk, embed and index one document."""
+        return IngestDocument(
+            parser=self.parser,
+            chunker=self.chunker,
+            embedder=self.embedder,
+            vectors=self.vector_store,
+            documents=self.documents,
+            embed_batch_size=self.settings.embedding.batch_size,
+        )
+
+    @property
+    def delete_document(self) -> DeleteDocument:
+        """Delete a document with its chunks and vectors."""
+        return DeleteDocument(documents=self.documents, vectors=self.vector_store)
 
     async def aclose(self) -> None:
         """Release resources held by the singletons."""

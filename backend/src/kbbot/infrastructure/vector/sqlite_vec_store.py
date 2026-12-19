@@ -180,13 +180,17 @@ class SqliteVecStore:
                 )
                 conn.execute("INSERT INTO chunk_fts (rowid, text) VALUES (?, ?)", (rowid, r.text))
 
-    async def delete_by_document(self, tenant_id: str, document_id: str) -> int:
-        """Delete every item of a document."""
-        return await self._run(
-            lambda conn: self._delete_where(
-                conn, "tenant_id = ? AND document_id = ?", (tenant_id, document_id)
-            )
-        )
+    async def delete_by_document(
+        self, tenant_id: str, document_id: str, *, keep_ids: Sequence[str] = ()
+    ) -> int:
+        """Delete every item of a document except ``keep_ids`` (one transaction)."""
+        where = "tenant_id = ? AND document_id = ?"
+        params: tuple[str, ...] = (tenant_id, document_id)
+        if keep_ids:
+            # Only "?" placeholders are interpolated; every value is a bound parameter.
+            where += f" AND item_id NOT IN ({','.join('?' * len(keep_ids))})"
+            params = (*params, *keep_ids)
+        return await self._run(lambda conn: self._delete_where(conn, where, params))
 
     async def delete_ids(self, tenant_id: str, ids: Sequence[str]) -> int:
         """Delete items by id."""

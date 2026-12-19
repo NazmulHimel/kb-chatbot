@@ -98,6 +98,41 @@ async def test_documents_and_chunks(sessions: Sessions) -> None:
     assert await repo.list_chunks("t1", document.id) == []
 
 
+async def test_save_document_with_chunks_is_atomic_and_respects_foreign_keys(
+    sessions: Sessions,
+) -> None:
+    repo = SqlDocumentRepository(sessions)
+    source = Source(tenant_id="t1", type=SourceType.UPLOAD, name="faq.md")
+    await repo.save_source(source)
+    # A brand-new document: its row must be written before the chunks that reference it.
+    document = Document(
+        tenant_id="t1", source_id=source.id, title="FAQ", uri="upload://faq.md", content_hash="h1"
+    )
+    chunks = [
+        Chunk(tenant_id="t1", document_id=document.id, text=f"c{i}", position=i) for i in range(3)
+    ]
+    await repo.save_document_with_chunks(document, chunks)
+    assert await repo.get_document("t1", document.id) == document
+    assert [c.text for c in await repo.list_chunks("t1", document.id)] == ["c0", "c1", "c2"]
+
+    updated = replace(document, content_hash="h2")
+    replacement = [Chunk(tenant_id="t1", document_id=document.id, text="new", position=0)]
+    await repo.save_document_with_chunks(updated, replacement)
+    loaded = await repo.get_document("t1", document.id)
+    assert loaded is not None
+    assert loaded.content_hash == "h2"
+    assert [c.text for c in await repo.list_chunks("t1", document.id)] == ["new"]
+
+    # A chunk that breaks a constraint rolls back the document update too.
+    broken = Chunk(tenant_id="t1", document_id="no-such-document", text="x", position=0)
+    with pytest.raises(Exception, match="FOREIGN KEY"):
+        await repo.save_document_with_chunks(replace(updated, content_hash="h3"), [broken])
+    loaded = await repo.get_document("t1", document.id)
+    assert loaded is not None
+    assert loaded.content_hash == "h2"
+    assert [c.text for c in await repo.list_chunks("t1", document.id)] == ["new"]
+
+
 async def test_jobs(sessions: Sessions) -> None:
     repo = SqlIngestionJobRepository(sessions)
     job = IngestionJob(tenant_id="t1", kind="ingest_file")
