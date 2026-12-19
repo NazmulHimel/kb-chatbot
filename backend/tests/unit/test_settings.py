@@ -73,3 +73,9 @@ def test_shop_db_url_is_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
     _clean_env(monkeypatch)
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     assert settings.db.shop_db_url.endswith("?mode=ro&uri=true")
+
+
+def test_empty_api_key_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_LLM__API_KEY", "")
+    assert Settings(_env_file=None).llm.api_key is None  # type: ignore[call-arg]
