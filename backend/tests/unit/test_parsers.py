@@ -73,6 +73,26 @@ async def test_html_keeps_main_content_and_drops_chrome() -> None:
         assert chrome not in doc.markdown
 
 
+async def test_html_page_wrapped_in_form_keeps_content() -> None:
+    # ASP.NET WebForms wraps the whole page in a <form>; only form controls are dropped.
+    html = b"""<body><form id="form1"><h1>Shipping</h1><p>Dhaka 2 days.</p>
+    <input name="q"><button>Search</button></form></body>"""
+    doc = await HtmlParser().parse(html, "ship.html")
+    assert doc.markdown == "# Shipping\n\nDhaka 2 days."
+
+
+async def test_html_honours_meta_charset() -> None:
+    # \u2013 (en dash) and \u20ac (euro) are single bytes only in windows-1252.
+    html = '<html><head><meta charset="windows-1252"></head><body><p>Café \u2013 5\u20ac</p></body>'
+    doc = await HtmlParser().parse(html.encode("cp1252"), "cafe.html")
+    assert doc.markdown == "Café \u2013 5\u20ac"
+
+
+async def test_html_utf8_bangla_without_meta() -> None:
+    doc = await HtmlParser().parse("<p>অর্ডার ট্র্যাক করুন।</p>".encode(), "bn.html")
+    assert doc.markdown == "অর্ডার ট্র্যাক করুন।"
+
+
 async def test_html_without_title_uses_first_heading() -> None:
     doc = await HtmlParser().parse(b"<body><h2>Delivery</h2><p>Fast.</p></body>", "p.html")
     assert doc.title == "Delivery"
@@ -87,7 +107,7 @@ async def test_csv_rows_carry_column_names() -> None:
     assert "Row 1: name: Rice 5kg; price_bdt: 850" in doc.markdown
     assert "Row 2: name: Tea; note: organic" in doc.markdown
     assert doc.metadata["rows"] == 2
-    assert doc.metadata["columns"] == ["name", "price_bdt", "note"]
+    assert doc.metadata["columns"] == ("name", "price_bdt", "note")
 
 
 async def test_csv_extra_cells_and_blank_headers_get_names() -> None:
@@ -111,6 +131,14 @@ async def test_pdf_extracts_text_pages_and_title() -> None:
     assert "Dhaka: 2 days" in doc.markdown
     assert "Outside Dhaka: 5 days" in doc.markdown
     assert doc.metadata["pages"] == 2
+
+
+@pytest.mark.parametrize(
+    "junk", ["Microsoft Word - policy_v3.docx", "untitled", "Document1", "scan_0042.pdf", "  "]
+)
+async def test_pdf_placeholder_titles_are_ignored(junk: str) -> None:
+    doc = await PypdfParser().parse(make_pdf([["Return policy"]], title=junk), "returns.pdf")
+    assert doc.title == "returns"
 
 
 async def test_pdf_without_metadata_title_uses_file_name() -> None:
@@ -149,6 +177,23 @@ async def test_docx_structure_becomes_markdown() -> None:
     assert "| Method | Days |\n| --- | --- |\n| bKash | 3 |\n| Card \\| Visa | 7 |" in md
     assert "ফেরত দিতে ৭ দিন সময় লাগে।" in md
     assert md.index("# Eligibility") < md.index("| Method") < md.index("ফেরত")
+
+
+async def test_docx_second_title_paragraph_is_kept_as_heading() -> None:
+    import io
+
+    from docx import Document
+
+    document = Document()
+    document.add_paragraph("Policy", style="Title")
+    document.add_paragraph("Section A", style="Title")
+    document.add_paragraph("Body")
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    doc = await DocxParser().parse(buffer.getvalue(), "t.docx")
+    assert doc.title == "Policy"
+    assert doc.markdown == "# Section A\n\nBody"
 
 
 async def test_docx_core_title_wins() -> None:
@@ -193,7 +238,9 @@ class _ScriptedParser:
     def supports(self, filename: str, content_type: str | None = None) -> bool:
         return filename.endswith(self.exts)
 
-    async def parse(self, data: bytes, filename: str) -> ParsedDocument:
+    async def parse(
+        self, data: bytes, filename: str, content_type: str | None = None
+    ) -> ParsedDocument:
         self.calls += 1
         if isinstance(self.result, Exception):
             raise self.result
@@ -234,6 +281,22 @@ def _registry() -> ParserRegistry:
     )
 
 
+async def test_registry_dispatches_by_content_type_without_extension() -> None:
+    doc = await _registry().parse(
+        b"<h1>Help</h1><p>Call us.</p>", "https://shop.test/help", "text/html; charset=utf-8"
+    )
+    assert doc.metadata["parser"] == "html"
+    assert doc.title == "Help"
+
+
+async def test_fallback_passes_content_type_through() -> None:
+    primary = _ScriptedParser(RuntimeError("down"), (".pdf",))
+    secondary = HtmlParser()
+    doc = await FallbackParser(primary, secondary).parse(b"<p>ok</p>", "page", "text/html")
+    assert doc.markdown == "ok"
+    assert primary.calls == 0  # primary does not support text/html, so it is skipped
+
+
 async def test_registry_dispatches_by_extension_case_insensitive() -> None:
     doc = await _registry().parse(b"# FAQ\n\nAnswer.", "FAQ.MD")
     assert doc.metadata["parser"] == "markdown"
@@ -250,6 +313,7 @@ def test_registry_supports_by_extension_or_content_type() -> None:
     ("data", "filename", "message"),
     [
         (b"data", "photo.png", "Unsupported file type: .png"),
+        (b"data", "https://x.test/img", "Unsupported file type: https://x.test/img"),
         (b"data", "README", "Unsupported file type: README"),
         (b"", "empty.txt", "empty.txt is empty"),
         (b"  \n\n ", "blank.txt", "No text could be extracted"),

@@ -3,12 +3,25 @@
 from __future__ import annotations
 
 import io
+import re
 
 from pypdf import PdfReader
 
 from kbbot.core.errors import ValidationFailed
 from kbbot.domain.models import ParsedDocument
 from kbbot.infrastructure.parsing.base import SyncParser, make_document
+
+# Titles that PDF writers fill in automatically ("Microsoft Word - x.docx", "untitled").
+_JUNK_TITLE = re.compile(
+    r"^(untitled|document\d*|microsoft (word|powerpoint|excel) - .*|.*\.(docx?|pdf|pptx?|xlsx?))$",
+    re.IGNORECASE,
+)
+
+
+def meaningful_title(title: str | None) -> str | None:
+    """The PDF's own title, unless it is empty or a writer's placeholder."""
+    title = (title or "").strip()
+    return None if not title or _JUNK_TITLE.match(title) else title
 
 
 class PypdfParser(SyncParser):
@@ -25,7 +38,7 @@ class PypdfParser(SyncParser):
             if reader.is_encrypted and not reader.decrypt(""):
                 raise ValidationFailed(f"{filename} is password-protected")
             pages = [(page.extract_text() or "").strip() for page in reader.pages]
-            title = reader.metadata.title if reader.metadata else None
+            title = meaningful_title(reader.metadata.title if reader.metadata else None)
         except ValidationFailed:
             raise
         except Exception as exc:  # pypdf raises many types for damaged or exotic files

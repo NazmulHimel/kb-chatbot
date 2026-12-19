@@ -58,5 +58,5 @@ class CsvParser(SyncParser):
             mime=self.mime,
             parser=self.name,
             rows=len(rows) - 1,
-            columns=header,
+            columns=tuple(header),
         )

@@ -28,8 +28,10 @@ class ParserPort(Protocol):
         """True if this parser can read the given file."""
         ...
 
-    async def parse(self, data: bytes, filename: str) -> ParsedDocument:
-        """Parse raw bytes."""
+    async def parse(
+        self, data: bytes, filename: str, content_type: str | None = None
+    ) -> ParsedDocument:
+        """Parse raw bytes; ``content_type`` helps when ``filename`` has no extension (URLs)."""
         ...
 
 

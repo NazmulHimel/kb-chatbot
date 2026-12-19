@@ -62,10 +62,12 @@ class DocxParser(SyncParser):
             block, is_list_item, is_title = self._paragraph(item)
             if not block:
                 continue
-            if is_title:
-                title = title or block
+            if is_title and title is None:
+                title = block
                 in_list = False
                 continue
+            if is_title:  # a second "Title" paragraph is content, not the document title
+                block = f"# {block}"
             if is_list_item and in_list:
                 blocks[-1] += "\n" + block
             else:

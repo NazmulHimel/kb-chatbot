@@ -22,14 +22,16 @@ class FallbackParser:
             filename, content_type
         )
 
-    async def parse(self, data: bytes, filename: str) -> ParsedDocument:
-        if self._primary.supports(filename):
+    async def parse(
+        self, data: bytes, filename: str, content_type: str | None = None
+    ) -> ParsedDocument:
+        if self._primary.supports(filename, content_type):
             try:
-                document = await self._primary.parse(data, filename)
+                document = await self._primary.parse(data, filename, content_type)
             except Exception as exc:
                 log.warning("parse.fallback", filename=filename, reason=type(exc).__name__)
             else:
                 if document.markdown.strip():
                     return document
                 log.warning("parse.fallback", filename=filename, reason="empty")
-        return await self._secondary.parse(data, filename)
+        return await self._secondary.parse(data, filename, content_type)

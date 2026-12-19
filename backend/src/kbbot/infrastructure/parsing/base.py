@@ -80,7 +80,9 @@ class SyncParser(ABC):
                 return True
         return suffix(filename) in self.extensions
 
-    async def parse(self, data: bytes, filename: str) -> ParsedDocument:
+    async def parse(
+        self, data: bytes, filename: str, content_type: str | None = None
+    ) -> ParsedDocument:
         """Parse in a thread so the event loop keeps serving requests."""
         return await asyncio.to_thread(self._parse, data, filename)
 

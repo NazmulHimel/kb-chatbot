@@ -459,7 +459,9 @@ class FakeParser:
     def supports(self, filename: str, content_type: str | None = None) -> bool:
         return filename.lower().endswith((".md", ".txt"))
 
-    async def parse(self, data: bytes, filename: str) -> ParsedDocument:
+    async def parse(
+        self, data: bytes, filename: str, content_type: str | None = None
+    ) -> ParsedDocument:
         text = data.decode("utf-8")
         title = next(
             (line[2:].strip() for line in text.splitlines() if line.startswith("# ")), filename

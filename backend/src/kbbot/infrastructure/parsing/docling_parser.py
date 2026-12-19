@@ -51,16 +51,15 @@ class DoclingParser(SyncParser):
     def __init__(self, converter_factory: ConverterFactory = _create_docling_converter) -> None:
         self._factory = converter_factory
         self._converter: MarkdownConverter | None = None
+        # One conversion at a time: docling's layout/OCR models are memory-heavy (6 GB GPU),
+        # and the converter is not documented as thread-safe.
         self._lock = threading.Lock()
 
-    def _get_converter(self) -> MarkdownConverter:
+    def _parse(self, data: bytes, filename: str) -> ParsedDocument:
         with self._lock:
             if self._converter is None:
                 self._converter = self._factory()
-            return self._converter
-
-    def _parse(self, data: bytes, filename: str) -> ParsedDocument:
-        markdown = self._get_converter()(data, filename)
+            markdown = self._converter(data, filename)
         return make_document(
             title=None,
             markdown=markdown,
