@@ -1,0 +1,177 @@
+from dataclasses import replace
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from kbbot.domain.models import (
+    Chunk,
+    Citation,
+    Conversation,
+    Document,
+    Feedback,
+    IngestionJob,
+    JobCounts,
+    JobStatus,
+    Message,
+    Rating,
+    ReviewStatus,
+    Role,
+    Source,
+    SourceType,
+    SQLExample,
+    Tenant,
+    VerifiedAnswer,
+    freeze,
+)
+from kbbot.infrastructure.db.repositories import (
+    SqlConversationRepository,
+    SqlDocumentRepository,
+    SqlFeedbackRepository,
+    SqlIngestionJobRepository,
+    SqlKnowledgeRepository,
+    SqlTenantRepository,
+)
+
+Sessions = async_sessionmaker[AsyncSession]
+pytestmark = pytest.mark.integration
+
+
+async def test_tenant_roundtrip(sessions: Sessions) -> None:
+    repo = SqlTenantRepository(sessions)
+    tenant = Tenant(name="Demo shop")
+    await repo.add(tenant)
+
+    loaded = await repo.get(tenant.id)
+    assert loaded == tenant
+    assert loaded.created_at.tzinfo is not None
+    assert await repo.get("missing") is None
+
+
+async def _document(repo: SqlDocumentRepository, tenant_id: str = "t1") -> Document:
+    source = Source(tenant_id=tenant_id, type=SourceType.UPLOAD, name="faq.md")
+    await repo.save_source(source)
+    document = Document(
+        tenant_id=tenant_id,
+        source_id=source.id,
+        title="FAQ",
+        uri="upload://faq.md",
+        content_hash="abc",
+        metadata=freeze({"lang": "en"}),
+    )
+    await repo.save_document(document)
+    return document
+
+
+async def test_documents_and_chunks(sessions: Sessions) -> None:
+    repo = SqlDocumentRepository(sessions)
+    document = await _document(repo)
+    chunks = [
+        Chunk(tenant_id="t1", document_id=document.id, text=f"part {i}", position=i)
+        for i in (2, 0, 1)
+    ]
+    await repo.replace_chunks("t1", document.id, chunks)
+
+    assert await repo.get_document("t1", document.id) == document
+    assert await repo.get_document("t2", document.id) is None
+    assert await repo.get_document_by_uri("t1", "upload://faq.md") == document
+    assert [s.name for s in await repo.list_sources("t1")] == ["faq.md"]
+    assert await repo.get_source("t2", document.source_id) is None
+    assert await repo.list_documents("t1", source_id=document.source_id) == [document]
+    assert await repo.list_documents("t2") == []
+    assert [c.position for c in await repo.list_chunks("t1", document.id)] == [0, 1, 2]
+    picked = await repo.get_chunks("t1", [chunks[1].id, chunks[0].id, "missing"])
+    assert [c.id for c in picked] == [chunks[1].id, chunks[0].id]
+    assert await repo.get_chunks("t2", [chunks[0].id]) == []
+
+    replacement = [Chunk(tenant_id="t1", document_id=document.id, text="new", position=0)]
+    await repo.replace_chunks("t1", document.id, replacement)
+    assert [c.text for c in await repo.list_chunks("t1", document.id)] == ["new"]
+
+    updated = replace(document, content_hash="def")
+    await repo.save_document(updated)
+    loaded = await repo.get_document("t1", document.id)
+    assert loaded is not None
+    assert loaded.content_hash == "def"
+
+    assert not await repo.delete_document("t2", document.id)
+    assert await repo.delete_document("t1", document.id)
+    assert await repo.list_chunks("t1", document.id) == []
+
+
+async def test_jobs(sessions: Sessions) -> None:
+    repo = SqlIngestionJobRepository(sessions)
+    job = IngestionJob(tenant_id="t1", kind="ingest_file")
+    await repo.save(job)
+    done = replace(
+        job, status=JobStatus.SUCCEEDED, counts=JobCounts(documents_seen=1, chunks_written=4)
+    )
+    await repo.save(done)
+
+    loaded = await repo.get("t1", job.id)
+    assert loaded is not None
+    assert loaded.status is JobStatus.SUCCEEDED
+    assert loaded.counts.chunks_written == 4
+    assert await repo.get("t2", job.id) is None
+
+
+async def test_conversations_messages_and_feedback(sessions: Sessions) -> None:
+    conversations = SqlConversationRepository(sessions)
+    feedback = SqlFeedbackRepository(sessions)
+    conversation = Conversation(tenant_id="t1", user_id="u1")
+    await conversations.save_conversation(conversation)
+
+    messages = [
+        Message(
+            tenant_id="t1",
+            conversation_id=conversation.id,
+            role=Role.USER if i % 2 == 0 else Role.ASSISTANT,
+            content=f"message {i}",
+            citations=(Citation(index=1, title="FAQ", chunk_id="c1"),) if i == 1 else (),
+            metadata=freeze({"route": "rag"}),
+        )
+        for i in range(4)
+    ]
+    for message in messages:
+        await conversations.add_message(message)
+
+    assert await conversations.get_conversation("t1", conversation.id) == conversation
+    assert await conversations.get_conversation("t2", conversation.id) is None
+    recent = await conversations.list_messages("t1", conversation.id, limit=2)
+    assert [m.content for m in recent] == ["message 2", "message 3"]
+    assert len(await conversations.list_messages("t1", conversation.id)) == 4
+    loaded = await conversations.get_message("t1", messages[1].id)
+    assert loaded == messages[1]
+    assert await conversations.get_message("t2", messages[1].id) is None
+
+    target = messages[1].id
+    for user, rating in [
+        ("u1", Rating.UP),
+        ("u1", Rating.UP),
+        ("u2", Rating.UP),
+        ("u3", Rating.DOWN),
+    ]:
+        await feedback.add(Feedback(tenant_id="t1", message_id=target, rating=rating, user_id=user))
+    assert len(await feedback.list_for_message("t1", target)) == 4
+    assert await feedback.count_distinct_users("t1", target, Rating.UP) == 2
+    assert await feedback.count_distinct_users("t2", target, Rating.UP) == 0
+
+
+async def test_knowledge(sessions: Sessions) -> None:
+    repo = SqlKnowledgeRepository(sessions)
+    answer = VerifiedAnswer(tenant_id="t1", question="Return window?", answer="7 days")
+    example = SQLExample(tenant_id="t1", question="How many orders?", sql="SELECT count(*)")
+    await repo.save_verified_answer(answer)
+    await repo.save_sql_example(example)
+    await repo.save_verified_answer(replace(answer, status=ReviewStatus.APPROVED, approvals=3))
+
+    loaded = await repo.get_verified_answer("t1", answer.id)
+    assert loaded is not None
+    assert loaded.status is ReviewStatus.APPROVED
+    assert loaded.approvals == 3
+    assert await repo.list_verified_answers("t1", status=ReviewStatus.PENDING) == []
+    assert len(await repo.list_verified_answers("t1")) == 1
+    assert await repo.get_verified_answer("t2", answer.id) is None
+    assert await repo.get_sql_example("t1", example.id) == example
+    assert await repo.get_sql_example("t2", example.id) is None
+    assert await repo.list_sql_examples("t1", status=ReviewStatus.PENDING) == [example]
+    assert await repo.list_sql_examples("t2") == []

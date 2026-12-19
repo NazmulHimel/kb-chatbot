@@ -382,7 +382,7 @@ class InMemoryFeedbackRepository:
             {
                 f.user_id
                 for f in await self.list_for_message(tenant_id, message_id)
-                if f.rating is rating
+                if f.rating is rating and f.user_id is not None
             }
         )
 
