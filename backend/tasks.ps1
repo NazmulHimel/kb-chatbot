@@ -74,8 +74,13 @@ switch ($Task) {
         Invoke-Checked $Python @("-m", "uvicorn", "kbbot.main:create_app", "--factory", "--reload", "--host", "127.0.0.1", "--port", "8000")
     }
     "check" {
-        & $PSCommandPath lint
-        & $PSCommandPath typecheck
-        & $PSCommandPath test
+        # Stop at the first failing gate: child scripts report failure only via $LASTEXITCODE.
+        foreach ($Step in @("lint", "typecheck", "test")) {
+            & $PSCommandPath $Step
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "check failed at: $Step" -ForegroundColor Red
+                exit $LASTEXITCODE
+            }
+        }
     }
 }
