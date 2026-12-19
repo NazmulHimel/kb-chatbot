@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -10,9 +11,12 @@ from kbbot.core.config import Settings
 from kbbot.domain.ports import (
     ConversationRepository,
     DocumentRepository,
+    EmbedderPort,
     FeedbackRepository,
     IngestionJobRepository,
     KnowledgeRepository,
+    LLMPort,
+    RerankerPort,
     TenantRepository,
 )
 from kbbot.infrastructure.db.engine import create_engine, create_session_factory, ping
@@ -24,6 +28,10 @@ from kbbot.infrastructure.db.repositories import (
     SqlKnowledgeRepository,
     SqlTenantRepository,
 )
+from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
+from kbbot.infrastructure.llm.fallback import FallbackLLM
+from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
+from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
 
 
@@ -40,6 +48,9 @@ class Container:
     conversations: ConversationRepository
     feedback: FeedbackRepository
     knowledge: KnowledgeRepository
+    llm: LLMPort
+    embedder: EmbedderPort
+    reranker: RerankerPort
 
     async def app_db_ok(self) -> bool:
         """Health probe for the application database."""
@@ -51,8 +62,49 @@ class Container:
         await self.app_db_engine.dispose()
 
 
+def build_llm(settings: Settings) -> LLMPort:
+    """Primary OpenAI-compatible model, wrapped with an Ollama fallback when enabled."""
+    llm = settings.llm
+    api_key = llm.api_key.get_secret_value() if llm.api_key else None
+    primary = OpenAICompatibleLLM(
+        provider=llm.provider,
+        model=llm.model,
+        base_url=llm.base_url,
+        api_key=api_key,
+        timeout=llm.timeout,
+        max_retries=llm.max_retries,
+        temperature=llm.temperature,
+    )
+    if not llm.fallback_enabled:
+        return primary
+    secondary = OpenAICompatibleLLM(
+        provider="ollama",
+        model=llm.fallback_model,
+        base_url=llm.fallback_base_url,
+        api_key=None,
+        timeout=llm.timeout,
+        max_retries=1,
+        temperature=llm.temperature,
+    )
+    return FallbackLLM(primary, secondary)
+
+
+def build_reranker(settings: Settings) -> RerankerPort:
+    """bge-reranker when the feature flag is on, otherwise a pass-through."""
+    if not settings.rag.use_reranker:
+        return NoOpReranker()
+    return BgeReranker(
+        model_name=settings.rag.reranker_model,
+        device=settings.embedding.device,
+        cache_dir=settings.hf_home,
+        batch_size=settings.embedding.batch_size,
+    )
+
+
 async def build_container(settings: Settings) -> Container:
-    """Wire concrete adapters from ``settings``."""
+    """Wire concrete adapters from ``settings``. Models load lazily on first use."""
+    # Hugging Face libraries read HF_HOME; keep model downloads where settings say.
+    os.environ.setdefault("HF_HOME", str(settings.hf_home))
     engine = create_engine(settings.db.app_db_url, echo=settings.db.echo)
     sessions = create_session_factory(engine)
     vector_store = SqliteVecStore(settings.vector.sqlite_path, settings.vector.dim)
@@ -67,4 +119,14 @@ async def build_container(settings: Settings) -> Container:
         conversations=SqlConversationRepository(sessions),
         feedback=SqlFeedbackRepository(sessions),
         knowledge=SqlKnowledgeRepository(sessions),
+        llm=build_llm(settings),
+        embedder=BgeM3Embedder(
+            model_name=settings.embedding.model_name,
+            dimension=settings.vector.dim,
+            device=settings.embedding.device,
+            batch_size=settings.embedding.batch_size,
+            cache_dir=settings.hf_home,
+            query_cache_size=settings.embedding.query_cache_size,
+        ),
+        reranker=build_reranker(settings),
     )

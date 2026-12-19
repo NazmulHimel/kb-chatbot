@@ -45,3 +45,9 @@ class RateLimited(DomainError):  # noqa: N818
     """The caller, the tenant or an upstream provider hit a rate limit."""
 
     code = "rate-limited"
+
+
+class LLMOutputInvalid(DomainError):  # noqa: N818
+    """The model kept returning output that does not match the requested schema."""
+
+    code = "llm-invalid-output"

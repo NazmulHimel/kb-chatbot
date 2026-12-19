@@ -18,7 +18,8 @@ dependencies = [
   "structlog>=24.4",
   "httpx>=0.27",
   "tenacity>=9.0",
-  "openai>=1.55",
+  # openai 3.x moved to the httpx2 fork, which respx cannot mock; stay on the httpx line.
+  "openai>=2.0,<3",
   "sqlite-vec>=0.1.6",
   "sqlglot>=25.30",
   "jinja2>=3.1",
@@ -79,6 +80,10 @@ pythonpath = ["src", "."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra --strict-markers -m 'not slow'"
+filterwarnings = [
+  # Starlette nudges TestClient users towards the httpx2 fork; we stay on httpx for respx.
+  "ignore:Using .httpx. with .starlette.testclient. is deprecated",
+]
 markers = [
   "slow: loads real ML models or other slow resources (run with -m slow)",
   "integration: touches real infrastructure such as SQLite files",

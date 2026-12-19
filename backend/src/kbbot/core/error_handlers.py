@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kbbot.core.errors import (
     DomainError,
+    LLMOutputInvalid,
     LLMUnavailable,
     NotFound,
     RateLimited,
@@ -28,6 +29,7 @@ _STATUS_BY_ERROR: dict[type[DomainError], int] = {
     ValidationFailed: 422,
     UnsafeSQL: 400,
     LLMUnavailable: 503,
+    LLMOutputInvalid: 502,
     RateLimited: 429,
 }
 
