@@ -40,9 +40,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         container = await build_container(settings)
         app.state.container = container
-        await seed_demo_tenant(container)
-        log.info("app.started", env=settings.app.env, llm_provider=settings.llm.provider)
         try:
+            await seed_demo_tenant(container)
+            log.info("app.started", env=settings.app.env, llm_provider=settings.llm.provider)
             yield
         finally:
             await container.aclose()
