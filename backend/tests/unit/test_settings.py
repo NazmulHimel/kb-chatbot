@@ -1,0 +1,75 @@
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from kbbot.core.config import DATA_DIR, Settings
+
+
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    for key in list(os.environ):
+        if key.startswith("KBBOT_") or key == "HF_HOME":
+            monkeypatch.delenv(key, raising=False)
+
+
+def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.llm.provider == "groq"
+    assert settings.vector.dim == 1024
+    assert settings.embedding.model_name == "BAAI/bge-m3"
+    assert settings.hf_home == DATA_DIR / "hf-cache"
+    assert settings.llm.api_key is None
+
+
+def test_nested_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_LLM__PROVIDER", "ollama")
+    monkeypatch.setenv("KBBOT_LLM__API_KEY", "secret-value")
+    monkeypatch.setenv("KBBOT_RAG__TOP_K", "12")
+    monkeypatch.setenv("KBBOT_APP__CORS_ORIGINS", '["http://a.test","http://b.test"]')
+    monkeypatch.setenv("HF_HOME", "E:/models")
+
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+
+    assert settings.llm.provider == "ollama"
+    assert settings.llm.api_key is not None
+    assert settings.llm.api_key.get_secret_value() == "secret-value"
+    assert "secret-value" not in repr(settings)
+    assert settings.rag.top_k == 12
+    assert settings.app.cors_origins == ["http://a.test", "http://b.test"]
+    assert settings.hf_home == Path("E:/models")
+
+
+def test_env_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _clean_env(monkeypatch)
+    env_file = tmp_path / ".env"
+    env_file.write_text("KBBOT_EMBEDDING__DEVICE=cpu\nKBBOT_VECTOR__DIM=384\n", encoding="utf-8")
+
+    settings = Settings(_env_file=env_file)  # type: ignore[call-arg]
+
+    assert settings.embedding.device == "cpu"
+    assert settings.vector.dim == 384
+
+
+def test_invalid_values_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_LLM__PROVIDER", "openai")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_overlap_must_be_smaller_than_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_RAG__CHUNK_SIZE", "100")
+    monkeypatch.setenv("KBBOT_RAG__CHUNK_OVERLAP", "100")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_shop_db_url_is_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.db.shop_db_url.endswith("?mode=ro&uri=true")

@@ -1,0 +1,33 @@
+"""Shared pytest fixtures."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from kbbot.core.config import DatabaseSettings, Settings, VectorSettings
+from kbbot.main import create_app
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    """Settings isolated from any real .env, with databases in a temp folder."""
+    return Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        db=DatabaseSettings(
+            app_db_url=f"sqlite+aiosqlite:///{(tmp_path / 'app.db').as_posix()}",
+            shop_db_path=tmp_path / "shop.db",
+        ),
+        vector=VectorSettings(sqlite_path=tmp_path / "vectors.db"),
+        hf_home=tmp_path / "hf-cache",
+    )
+
+
+@pytest.fixture
+def client(settings: Settings) -> Iterator[TestClient]:
+    """A TestClient that runs the app lifespan."""
+    with TestClient(create_app(settings)) as test_client:
+        yield test_client
