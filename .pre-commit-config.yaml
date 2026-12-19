@@ -1,0 +1,22 @@
+# Hooks run the tools pinned in backend/.venv so versions match pyproject.toml.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff check
+        entry: backend/.venv/Scripts/python.exe -m ruff check --fix --config backend/pyproject.toml
+        language: system
+        types: [python]
+        files: ^backend/
+      - id: ruff-format
+        name: ruff format
+        entry: backend/.venv/Scripts/python.exe -m ruff format --config backend/pyproject.toml
+        language: system
+        types: [python]
+        files: ^backend/
+      - id: mypy
+        name: mypy (strict)
+        entry: powershell -NoProfile -Command "Set-Location backend; .\.venv\Scripts\python.exe -m mypy src"
+        language: system
+        pass_filenames: false
+        files: ^backend/src/
