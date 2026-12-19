@@ -112,6 +112,8 @@ class IngestionSettings(BaseModel):
     )
     url_timeout: float = Field(default=20.0, gt=0)
     url_max_bytes: int = Field(default=5_000_000, gt=0)
+    # Use docling for PDF/DOCX when the "ml" extra is installed (falls back to pypdf/python-docx).
+    use_docling: bool = True
 
     @field_validator("allowed_extensions")
     @classmethod

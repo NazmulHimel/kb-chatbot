@@ -17,6 +17,7 @@ from kbbot.domain.ports import (
     IngestionJobRepository,
     KnowledgeRepository,
     LLMPort,
+    ParserPort,
     RerankerPort,
     TenantRepository,
 )
@@ -33,6 +34,15 @@ from kbbot.infrastructure.db.repositories import (
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
 from kbbot.infrastructure.llm.fallback import FallbackLLM
 from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
+from kbbot.infrastructure.parsing.csv_parser import CsvParser
+from kbbot.infrastructure.parsing.docling_parser import DoclingParser, docling_available
+from kbbot.infrastructure.parsing.docx_parser import DocxParser
+from kbbot.infrastructure.parsing.fallback import FallbackParser
+from kbbot.infrastructure.parsing.html_parser import HtmlParser
+from kbbot.infrastructure.parsing.markdown_parser import MarkdownParser
+from kbbot.infrastructure.parsing.pdf_parser import PypdfParser
+from kbbot.infrastructure.parsing.registry import ParserRegistry
+from kbbot.infrastructure.parsing.text_parser import TextParser
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
 
@@ -57,6 +67,7 @@ class Container:
     llm: LLMPort
     embedder: EmbedderPort
     reranker: RerankerPort
+    parser: ParserPort
     migration_head: str | None = None
 
     async def app_db_ok(self) -> bool:
@@ -117,6 +128,18 @@ def build_reranker(settings: Settings) -> RerankerPort:
     )
 
 
+def build_parser(settings: Settings, *, docling_installed: bool | None = None) -> ParserPort:
+    """All file parsers behind one registry; docling first for PDF/DOCX when installed."""
+    installed = docling_available() if docling_installed is None else docling_installed
+    pdf: ParserPort = PypdfParser()
+    docx: ParserPort = DocxParser()
+    if settings.ingestion.use_docling and installed:
+        docling = DoclingParser()
+        pdf = FallbackParser(docling, pdf)
+        docx = FallbackParser(docling, docx)
+    return ParserRegistry([pdf, docx, HtmlParser(), MarkdownParser(), TextParser(), CsvParser()])
+
+
 async def build_container(settings: Settings) -> Container:
     """Wire concrete adapters from ``settings``. Models load lazily on first use."""
     # Hugging Face libraries read HF_HOME; keep model downloads where settings say.
@@ -145,5 +168,6 @@ async def build_container(settings: Settings) -> Container:
             query_cache_size=settings.embedding.query_cache_size,
         ),
         reranker=build_reranker(settings),
+        parser=build_parser(settings),
         migration_head=head_revision(ALEMBIC_DIR),
     )

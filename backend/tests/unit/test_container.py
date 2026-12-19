@@ -36,3 +36,33 @@ async def test_container_does_not_load_models_at_startup(settings: Settings) -> 
         assert await container.app_db_status() == "outdated"  # temp DB is not migrated
     finally:
         await container.aclose()
+
+
+def test_parser_uses_docling_only_when_installed_and_enabled(settings: Settings) -> None:
+    from kbbot.core.config import IngestionSettings
+    from kbbot.core.container import build_parser
+    from kbbot.infrastructure.parsing.fallback import FallbackParser
+    from kbbot.infrastructure.parsing.pdf_parser import PypdfParser
+    from kbbot.infrastructure.parsing.registry import ParserRegistry
+
+    disabled = settings.model_copy(update={"ingestion": IngestionSettings(use_docling=False)})
+    cases = {
+        "not installed": (build_parser(settings, docling_installed=False), PypdfParser),
+        "installed": (build_parser(settings, docling_installed=True), FallbackParser),
+        "disabled": (build_parser(disabled, docling_installed=True), PypdfParser),
+    }
+    for name, (parser, expected_pdf_parser) in cases.items():
+        assert isinstance(parser, ParserRegistry), name
+        assert type(parser._parsers[0]) is expected_pdf_parser, name
+
+
+async def test_pdf_still_parses_when_docling_fails(settings: Settings) -> None:
+    from kbbot.core.container import build_parser
+    from tests.documents import make_pdf
+
+    # docling is not installed in the test venv, so the docling import fails at parse time
+    # and the FallbackParser must hand the file to pypdf.
+    parser = build_parser(settings, docling_installed=True)
+    document = await parser.parse(make_pdf([["Cash on delivery"]]), "cod.pdf")
+    assert document.metadata["parser"] == "pypdf"
+    assert "Cash on delivery" in document.markdown
