@@ -1,0 +1,171 @@
+"""Persistence ports for the application database."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Protocol
+
+from kbbot.domain.models import (
+    Chunk,
+    Conversation,
+    Document,
+    Feedback,
+    IngestionJob,
+    Message,
+    Rating,
+    ReviewStatus,
+    Source,
+    SQLExample,
+    Tenant,
+    VerifiedAnswer,
+)
+
+
+class TenantRepository(Protocol):
+    """Tenants."""
+
+    async def add(self, tenant: Tenant) -> None:
+        """Store a new tenant."""
+        ...
+
+    async def get(self, tenant_id: str) -> Tenant | None:
+        """Return a tenant or None."""
+        ...
+
+
+class DocumentRepository(Protocol):
+    """Sources, documents and chunks."""
+
+    async def save_source(self, source: Source) -> None:
+        """Insert or update a source."""
+        ...
+
+    async def get_source(self, tenant_id: str, source_id: str) -> Source | None:
+        """Return a source of the tenant or None."""
+        ...
+
+    async def list_sources(self, tenant_id: str) -> list[Source]:
+        """All sources of a tenant."""
+        ...
+
+    async def save_document(self, document: Document) -> None:
+        """Insert or update a document."""
+        ...
+
+    async def get_document(self, tenant_id: str, document_id: str) -> Document | None:
+        """Return a document of the tenant or None."""
+        ...
+
+    async def get_document_by_uri(self, tenant_id: str, uri: str) -> Document | None:
+        """Find a document by its uri (used for content-hash re-sync)."""
+        ...
+
+    async def list_documents(
+        self, tenant_id: str, *, source_id: str | None = None
+    ) -> list[Document]:
+        """Documents of a tenant, optionally of one source."""
+        ...
+
+    async def delete_document(self, tenant_id: str, document_id: str) -> bool:
+        """Delete a document and its chunks; True if it existed."""
+        ...
+
+    async def replace_chunks(
+        self, tenant_id: str, document_id: str, chunks: Sequence[Chunk]
+    ) -> None:
+        """Replace all chunks of a document."""
+        ...
+
+    async def list_chunks(self, tenant_id: str, document_id: str) -> list[Chunk]:
+        """Chunks of a document in position order."""
+        ...
+
+    async def get_chunks(self, tenant_id: str, chunk_ids: Sequence[str]) -> list[Chunk]:
+        """Chunks by id (unknown ids are skipped)."""
+        ...
+
+
+class IngestionJobRepository(Protocol):
+    """Background ingestion jobs."""
+
+    async def save(self, job: IngestionJob) -> None:
+        """Insert or update a job."""
+        ...
+
+    async def get(self, tenant_id: str, job_id: str) -> IngestionJob | None:
+        """Return a job or None."""
+        ...
+
+
+class ConversationRepository(Protocol):
+    """Conversations and messages."""
+
+    async def save_conversation(self, conversation: Conversation) -> None:
+        """Insert or update a conversation."""
+        ...
+
+    async def get_conversation(self, tenant_id: str, conversation_id: str) -> Conversation | None:
+        """Return a conversation or None."""
+        ...
+
+    async def add_message(self, message: Message) -> None:
+        """Append a message."""
+        ...
+
+    async def get_message(self, tenant_id: str, message_id: str) -> Message | None:
+        """Return a message or None."""
+        ...
+
+    async def list_messages(
+        self, tenant_id: str, conversation_id: str, *, limit: int | None = None
+    ) -> list[Message]:
+        """Messages oldest first; with ``limit`` only the most recent ones."""
+        ...
+
+
+class FeedbackRepository(Protocol):
+    """User feedback on assistant messages."""
+
+    async def add(self, feedback: Feedback) -> None:
+        """Store feedback."""
+        ...
+
+    async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
+        """All feedback on a message."""
+        ...
+
+    async def count_distinct_users(self, tenant_id: str, message_id: str, rating: Rating) -> int:
+        """How many different users gave ``rating`` to a message."""
+        ...
+
+
+class KnowledgeRepository(Protocol):
+    """Learned knowledge: verified answers and SQL examples."""
+
+    async def save_verified_answer(self, answer: VerifiedAnswer) -> None:
+        """Insert or update a verified answer."""
+        ...
+
+    async def get_verified_answer(self, tenant_id: str, answer_id: str) -> VerifiedAnswer | None:
+        """Return a verified answer or None."""
+        ...
+
+    async def list_verified_answers(
+        self, tenant_id: str, *, status: ReviewStatus | None = None
+    ) -> list[VerifiedAnswer]:
+        """Verified answers, optionally filtered by status."""
+        ...
+
+    async def save_sql_example(self, example: SQLExample) -> None:
+        """Insert or update an SQL example."""
+        ...
+
+    async def get_sql_example(self, tenant_id: str, example_id: str) -> SQLExample | None:
+        """Return an SQL example or None."""
+        ...
+
+    async def list_sql_examples(
+        self, tenant_id: str, *, status: ReviewStatus | None = None
+    ) -> list[SQLExample]:
+        """SQL examples, optionally filtered by status."""
+        ...

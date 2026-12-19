@@ -1,0 +1,538 @@
+"""In-memory fakes of every domain port, for fast unit tests."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from kbbot.domain.models import (
+    Chunk,
+    Conversation,
+    Document,
+    Feedback,
+    IngestionJob,
+    JobStatus,
+    KnowledgeKind,
+    LLMMessage,
+    LLMResult,
+    Message,
+    ParsedDocument,
+    Rating,
+    RetrievedChunk,
+    ReviewStatus,
+    Source,
+    SQLExample,
+    SQLResult,
+    TableSchema,
+    Tenant,
+    TextChunk,
+    TokenUsage,
+    VectorHit,
+    VectorRecord,
+    VerifiedAnswer,
+    freeze,
+)
+from kbbot.domain.ports import (
+    ChunkerPort,
+    ClockPort,
+    ConversationRepository,
+    DocumentRepository,
+    EmbedderPort,
+    FeedbackRepository,
+    IngestionJobRepository,
+    JobHandler,
+    JobQueuePort,
+    KnowledgeRepository,
+    LLMPort,
+    ParserPort,
+    RerankerPort,
+    ShopDatabasePort,
+    StructuredT,
+    TenantRepository,
+    VectorStorePort,
+)
+
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def tokens(text: str) -> list[str]:
+    """Lower-cased word tokens (works for Bangla too)."""
+    return [t.lower() for t in _WORD.findall(text)]
+
+
+# --------------------------------------------------------------------------- models
+
+
+class FakeLLM:
+    """Returns scripted responses in order and records every prompt."""
+
+    def __init__(self, responses: Sequence[str] = (), model: str = "fake-llm") -> None:
+        self.responses = list(responses)
+        self.calls: list[list[LLMMessage]] = []
+        self._model = model
+
+    @property
+    def model_name(self) -> str:
+        return self._model
+
+    def _next(self, messages: Sequence[LLMMessage]) -> str:
+        self.calls.append(list(messages))
+        if not self.responses:
+            raise AssertionError("FakeLLM has no scripted response left")
+        return self.responses.pop(0)
+
+    async def complete(
+        self,
+        messages: Sequence[LLMMessage],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> LLMResult:
+        text = self._next(messages)
+        return LLMResult(
+            text=text,
+            model=self._model,
+            usage=TokenUsage(prompt_tokens=len(messages), completion_tokens=len(text.split())),
+        )
+
+    async def stream(
+        self,
+        messages: Sequence[LLMMessage],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> AsyncIterator[str]:
+        text = self._next(messages)
+        for i, word in enumerate(text.split(" ")):
+            yield word if i == 0 else f" {word}"
+
+    async def complete_json(
+        self,
+        messages: Sequence[LLMMessage],
+        schema: type[StructuredT],
+        *,
+        temperature: float | None = None,
+    ) -> StructuredT:
+        return schema.model_validate_json(self._next(messages))
+
+
+class FakeEmbedder:
+    """Deterministic hashed bag-of-words vectors: texts sharing words are similar."""
+
+    def __init__(self, dimension: int = 32) -> None:
+        self._dimension = dimension
+        self.calls = 0
+
+    @property
+    def dimension(self) -> int:
+        return self._dimension
+
+    def vector(self, text: str) -> list[float]:
+        vec = [0.0] * self._dimension
+        for token in tokens(text) or [text]:
+            digest = hashlib.sha256(token.encode()).digest()
+            vec[int.from_bytes(digest[:4], "big") % self._dimension] += 1.0
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        return [v / norm for v in vec]
+
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls += 1
+        return [self.vector(t) for t in texts]
+
+    async def embed_query(self, text: str) -> list[float]:
+        self.calls += 1
+        return self.vector(text)
+
+
+class FakeReranker:
+    """Re-orders by word overlap with the query."""
+
+    async def rerank(
+        self, query: str, candidates: Sequence[RetrievedChunk], top_n: int
+    ) -> list[RetrievedChunk]:
+        query_tokens = set(tokens(query))
+        scored = [
+            replace(c, score=float(len(query_tokens & set(tokens(c.chunk.text)))))
+            for c in candidates
+        ]
+        scored.sort(key=lambda c: c.score, reverse=True)
+        return scored[:top_n]
+
+
+# --------------------------------------------------------------------------- vector store
+
+
+class InMemoryVectorStore:
+    """Cosine KNN and word-overlap keyword search over a dict."""
+
+    def __init__(self) -> None:
+        self.records: dict[str, VectorRecord] = {}
+
+    async def upsert(self, records: Sequence[VectorRecord]) -> None:
+        for record in records:
+            self.records[record.id] = record
+
+    async def delete_by_document(self, tenant_id: str, document_id: str) -> int:
+        doomed = [
+            r.id
+            for r in self.records.values()
+            if r.tenant_id == tenant_id and r.document_id == document_id
+        ]
+        for record_id in doomed:
+            del self.records[record_id]
+        return len(doomed)
+
+    async def delete_ids(self, tenant_id: str, ids: Sequence[str]) -> int:
+        doomed = [i for i in ids if i in self.records and self.records[i].tenant_id == tenant_id]
+        for record_id in doomed:
+            del self.records[record_id]
+        return len(doomed)
+
+    def _candidates(self, tenant_id: str, kinds: Sequence[KnowledgeKind]) -> list[VectorRecord]:
+        return [r for r in self.records.values() if r.tenant_id == tenant_id and r.kind in kinds]
+
+    @staticmethod
+    def _hit(record: VectorRecord, score: float) -> VectorHit:
+        return VectorHit(
+            id=record.id,
+            kind=record.kind,
+            score=score,
+            text=record.text,
+            document_id=record.document_id,
+            metadata=record.metadata,
+        )
+
+    async def search_vector(
+        self,
+        query_vec: Sequence[float],
+        tenant_id: str,
+        kinds: Sequence[KnowledgeKind],
+        k: int,
+    ) -> list[VectorHit]:
+        hits = [
+            self._hit(r, sum(a * b for a, b in zip(query_vec, r.embedding, strict=True)))
+            for r in self._candidates(tenant_id, kinds)
+        ]
+        hits.sort(key=lambda h: h.score, reverse=True)
+        return hits[:k]
+
+    async def search_keyword(
+        self,
+        query: str,
+        tenant_id: str,
+        kinds: Sequence[KnowledgeKind],
+        k: int,
+    ) -> list[VectorHit]:
+        query_tokens = set(tokens(query))
+        hits = []
+        for record in self._candidates(tenant_id, kinds):
+            overlap = len(query_tokens & set(tokens(record.text)))
+            if overlap:
+                hits.append(self._hit(record, float(overlap)))
+        hits.sort(key=lambda h: h.score, reverse=True)
+        return hits[:k]
+
+
+# --------------------------------------------------------------------------- repositories
+
+
+class InMemoryTenantRepository:
+    def __init__(self) -> None:
+        self.items: dict[str, Tenant] = {}
+
+    async def add(self, tenant: Tenant) -> None:
+        self.items[tenant.id] = tenant
+
+    async def get(self, tenant_id: str) -> Tenant | None:
+        return self.items.get(tenant_id)
+
+
+class InMemoryDocumentRepository:
+    def __init__(self) -> None:
+        self.sources: dict[str, Source] = {}
+        self.documents: dict[str, Document] = {}
+        self.chunks: dict[str, Chunk] = {}
+
+    async def save_source(self, source: Source) -> None:
+        self.sources[source.id] = source
+
+    async def get_source(self, tenant_id: str, source_id: str) -> Source | None:
+        source = self.sources.get(source_id)
+        return source if source and source.tenant_id == tenant_id else None
+
+    async def list_sources(self, tenant_id: str) -> list[Source]:
+        return [s for s in self.sources.values() if s.tenant_id == tenant_id]
+
+    async def save_document(self, document: Document) -> None:
+        self.documents[document.id] = document
+
+    async def get_document(self, tenant_id: str, document_id: str) -> Document | None:
+        document = self.documents.get(document_id)
+        return document if document and document.tenant_id == tenant_id else None
+
+    async def get_document_by_uri(self, tenant_id: str, uri: str) -> Document | None:
+        return next(
+            (d for d in self.documents.values() if d.tenant_id == tenant_id and d.uri == uri),
+            None,
+        )
+
+    async def list_documents(
+        self, tenant_id: str, *, source_id: str | None = None
+    ) -> list[Document]:
+        return [
+            d
+            for d in self.documents.values()
+            if d.tenant_id == tenant_id and (source_id is None or d.source_id == source_id)
+        ]
+
+    async def delete_document(self, tenant_id: str, document_id: str) -> bool:
+        if await self.get_document(tenant_id, document_id) is None:
+            return False
+        del self.documents[document_id]
+        self.chunks = {k: c for k, c in self.chunks.items() if c.document_id != document_id}
+        return True
+
+    async def replace_chunks(
+        self, tenant_id: str, document_id: str, chunks: Sequence[Chunk]
+    ) -> None:
+        self.chunks = {
+            k: c
+            for k, c in self.chunks.items()
+            if not (c.tenant_id == tenant_id and c.document_id == document_id)
+        }
+        for chunk in chunks:
+            self.chunks[chunk.id] = chunk
+
+    async def list_chunks(self, tenant_id: str, document_id: str) -> list[Chunk]:
+        found = [
+            c
+            for c in self.chunks.values()
+            if c.tenant_id == tenant_id and c.document_id == document_id
+        ]
+        return sorted(found, key=lambda c: c.position)
+
+    async def get_chunks(self, tenant_id: str, chunk_ids: Sequence[str]) -> list[Chunk]:
+        return [
+            self.chunks[i]
+            for i in chunk_ids
+            if i in self.chunks and self.chunks[i].tenant_id == tenant_id
+        ]
+
+
+class InMemoryIngestionJobRepository:
+    def __init__(self) -> None:
+        self.items: dict[str, IngestionJob] = {}
+
+    async def save(self, job: IngestionJob) -> None:
+        self.items[job.id] = job
+
+    async def get(self, tenant_id: str, job_id: str) -> IngestionJob | None:
+        job = self.items.get(job_id)
+        return job if job and job.tenant_id == tenant_id else None
+
+
+class InMemoryConversationRepository:
+    def __init__(self) -> None:
+        self.conversations: dict[str, Conversation] = {}
+        self.messages: list[Message] = []
+
+    async def save_conversation(self, conversation: Conversation) -> None:
+        self.conversations[conversation.id] = conversation
+
+    async def get_conversation(self, tenant_id: str, conversation_id: str) -> Conversation | None:
+        conversation = self.conversations.get(conversation_id)
+        return conversation if conversation and conversation.tenant_id == tenant_id else None
+
+    async def add_message(self, message: Message) -> None:
+        self.messages.append(message)
+
+    async def get_message(self, tenant_id: str, message_id: str) -> Message | None:
+        return next(
+            (m for m in self.messages if m.id == message_id and m.tenant_id == tenant_id), None
+        )
+
+    async def list_messages(
+        self, tenant_id: str, conversation_id: str, *, limit: int | None = None
+    ) -> list[Message]:
+        found = [
+            m
+            for m in self.messages
+            if m.tenant_id == tenant_id and m.conversation_id == conversation_id
+        ]
+        return found[-limit:] if limit else found
+
+
+class InMemoryFeedbackRepository:
+    def __init__(self) -> None:
+        self.items: list[Feedback] = []
+
+    async def add(self, feedback: Feedback) -> None:
+        self.items.append(feedback)
+
+    async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
+        return [f for f in self.items if f.tenant_id == tenant_id and f.message_id == message_id]
+
+    async def count_distinct_users(self, tenant_id: str, message_id: str, rating: Rating) -> int:
+        return len(
+            {
+                f.user_id
+                for f in await self.list_for_message(tenant_id, message_id)
+                if f.rating is rating
+            }
+        )
+
+
+class InMemoryKnowledgeRepository:
+    def __init__(self) -> None:
+        self.answers: dict[str, VerifiedAnswer] = {}
+        self.examples: dict[str, SQLExample] = {}
+
+    async def save_verified_answer(self, answer: VerifiedAnswer) -> None:
+        self.answers[answer.id] = answer
+
+    async def get_verified_answer(self, tenant_id: str, answer_id: str) -> VerifiedAnswer | None:
+        answer = self.answers.get(answer_id)
+        return answer if answer and answer.tenant_id == tenant_id else None
+
+    async def list_verified_answers(
+        self, tenant_id: str, *, status: ReviewStatus | None = None
+    ) -> list[VerifiedAnswer]:
+        return [
+            a
+            for a in self.answers.values()
+            if a.tenant_id == tenant_id and (status is None or a.status is status)
+        ]
+
+    async def save_sql_example(self, example: SQLExample) -> None:
+        self.examples[example.id] = example
+
+    async def get_sql_example(self, tenant_id: str, example_id: str) -> SQLExample | None:
+        example = self.examples.get(example_id)
+        return example if example and example.tenant_id == tenant_id else None
+
+    async def list_sql_examples(
+        self, tenant_id: str, *, status: ReviewStatus | None = None
+    ) -> list[SQLExample]:
+        return [
+            e
+            for e in self.examples.values()
+            if e.tenant_id == tenant_id and (status is None or e.status is status)
+        ]
+
+
+# --------------------------------------------------------------------------- services
+
+
+class FakeShopDatabase:
+    """Returns scripted results (or raises scripted errors) and records executed SQL."""
+
+    def __init__(
+        self,
+        tables: Sequence[TableSchema] = (),
+        results: Sequence[SQLResult | Exception] = (),
+    ) -> None:
+        self.tables = list(tables)
+        self.results = list(results)
+        self.executed: list[str] = []
+
+    async def get_schema(self) -> list[TableSchema]:
+        return list(self.tables)
+
+    async def execute_readonly(self, sql: str, *, timeout_s: float = 5.0) -> SQLResult:
+        self.executed.append(sql)
+        if not self.results:
+            return SQLResult(columns=(), rows=())
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+class FakeParser:
+    """Reads UTF-8 text; the first Markdown heading (or the file name) is the title."""
+
+    def supports(self, filename: str, content_type: str | None = None) -> bool:
+        return filename.lower().endswith((".md", ".txt"))
+
+    async def parse(self, data: bytes, filename: str) -> ParsedDocument:
+        text = data.decode("utf-8")
+        title = next(
+            (line[2:].strip() for line in text.splitlines() if line.startswith("# ")), filename
+        )
+        return ParsedDocument(title=title, markdown=text, metadata=freeze({"filename": filename}))
+
+
+class FakeChunker:
+    """Splits on blank lines."""
+
+    def chunk(self, document: ParsedDocument) -> list[TextChunk]:
+        parts = [p.strip() for p in document.markdown.split("\n\n") if p.strip()]
+        return [TextChunk(text=p, position=i) for i, p in enumerate(parts)]
+
+
+class InMemoryJobQueue:
+    """Runs a registered handler inline when a job is enqueued."""
+
+    def __init__(self, handlers: Mapping[str, JobHandler] | None = None) -> None:
+        self.handlers = dict(handlers or {})
+        self.jobs: dict[str, IngestionJob] = {}
+
+    async def enqueue(
+        self,
+        *,
+        tenant_id: str,
+        kind: str,
+        payload: Mapping[str, Any],
+        source_id: str | None = None,
+    ) -> IngestionJob:
+        job = IngestionJob(tenant_id=tenant_id, kind=kind, source_id=source_id)
+        self.jobs[job.id] = job
+        handler = self.handlers.get(kind)
+        if handler is not None:
+            running = replace(job, status=JobStatus.RUNNING)
+            try:
+                self.jobs[job.id] = await handler(running, payload)
+            except Exception as exc:
+                self.jobs[job.id] = replace(running, status=JobStatus.FAILED, error=str(exc))
+        return job
+
+    async def get(self, tenant_id: str, job_id: str) -> IngestionJob | None:
+        job = self.jobs.get(job_id)
+        return job if job and job.tenant_id == tenant_id else None
+
+
+class FixedClock:
+    """A clock that only moves when told to."""
+
+    def __init__(self, start: datetime | None = None) -> None:
+        self.current = start or datetime(2026, 1, 1, tzinfo=UTC)
+
+    def now(self) -> datetime:
+        return self.current
+
+    def advance(self, **delta: float) -> None:
+        self.current += timedelta(**delta)
+
+
+# Static conformance checks: mypy verifies each fake satisfies its port.
+if __debug__:
+    _llm: LLMPort = FakeLLM()
+    _embedder: EmbedderPort = FakeEmbedder()
+    _reranker: RerankerPort = FakeReranker()
+    _vectors: VectorStorePort = InMemoryVectorStore()
+    _tenants: TenantRepository = InMemoryTenantRepository()
+    _documents: DocumentRepository = InMemoryDocumentRepository()
+    _jobs_repo: IngestionJobRepository = InMemoryIngestionJobRepository()
+    _conversations: ConversationRepository = InMemoryConversationRepository()
+    _feedback: FeedbackRepository = InMemoryFeedbackRepository()
+    _knowledge: KnowledgeRepository = InMemoryKnowledgeRepository()
+    _shop: ShopDatabasePort = FakeShopDatabase()
+    _parser: ParserPort = FakeParser()
+    _chunker: ChunkerPort = FakeChunker()
+    _queue: JobQueuePort = InMemoryJobQueue()
+    _clock: ClockPort = FixedClock()

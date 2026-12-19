@@ -1,0 +1,41 @@
+"""Ports: the interfaces the application layer depends on (typing.Protocol)."""
+
+from kbbot.domain.ports.embedding import EmbedderPort, RerankerPort
+from kbbot.domain.ports.llm import LLMPort, StructuredT
+from kbbot.domain.ports.repositories import (
+    ConversationRepository,
+    DocumentRepository,
+    FeedbackRepository,
+    IngestionJobRepository,
+    KnowledgeRepository,
+    TenantRepository,
+)
+from kbbot.domain.ports.services import (
+    ChunkerPort,
+    ClockPort,
+    JobHandler,
+    JobQueuePort,
+    ParserPort,
+    ShopDatabasePort,
+)
+from kbbot.domain.ports.vector_store import VectorStorePort
+
+__all__ = [
+    "ChunkerPort",
+    "ClockPort",
+    "ConversationRepository",
+    "DocumentRepository",
+    "EmbedderPort",
+    "FeedbackRepository",
+    "IngestionJobRepository",
+    "JobHandler",
+    "JobQueuePort",
+    "KnowledgeRepository",
+    "LLMPort",
+    "ParserPort",
+    "RerankerPort",
+    "ShopDatabasePort",
+    "StructuredT",
+    "TenantRepository",
+    "VectorStorePort",
+]

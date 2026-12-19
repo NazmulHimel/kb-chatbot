@@ -1,0 +1,61 @@
+"""Domain entities and value objects (pure Python, no framework imports)."""
+
+from kbbot.domain.models.common import KnowledgeKind, Metadata, ReviewStatus, freeze, utcnow
+from kbbot.domain.models.conversation import Citation, Conversation, Message, Role
+from kbbot.domain.models.document import Chunk, Document, RetrievedChunk
+from kbbot.domain.models.learning import Feedback, Rating, SQLExample, VerifiedAnswer
+from kbbot.domain.models.llm import LLMMessage, LLMResult, LLMRole, TokenUsage
+from kbbot.domain.models.parsing import ParsedDocument, TextChunk
+from kbbot.domain.models.routing import Language, Route, RouteDecision
+from kbbot.domain.models.source import (
+    IngestionJob,
+    JobCounts,
+    JobStatus,
+    Source,
+    SourceStatus,
+    SourceType,
+)
+from kbbot.domain.models.sql import ColumnSchema, SQLQuery, SQLResult, TableSchema
+from kbbot.domain.models.tenant import Tenant
+from kbbot.domain.models.vector import VectorHit, VectorRecord
+
+__all__ = [
+    "Chunk",
+    "Citation",
+    "ColumnSchema",
+    "Conversation",
+    "Document",
+    "Feedback",
+    "IngestionJob",
+    "JobCounts",
+    "JobStatus",
+    "KnowledgeKind",
+    "LLMMessage",
+    "LLMResult",
+    "LLMRole",
+    "Language",
+    "Message",
+    "Metadata",
+    "ParsedDocument",
+    "Rating",
+    "RetrievedChunk",
+    "ReviewStatus",
+    "Role",
+    "Route",
+    "RouteDecision",
+    "SQLExample",
+    "SQLQuery",
+    "SQLResult",
+    "Source",
+    "SourceStatus",
+    "SourceType",
+    "TableSchema",
+    "Tenant",
+    "TextChunk",
+    "TokenUsage",
+    "VectorHit",
+    "VectorRecord",
+    "VerifiedAnswer",
+    "freeze",
+    "utcnow",
+]
