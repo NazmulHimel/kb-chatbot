@@ -92,12 +92,68 @@ class RagSettings(BaseModel):
     rerank_top_n: int = Field(default=5, gt=0)
     use_reranker: bool = False
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    rrf_k: int = Field(default=60, gt=0)
+    verified_answer_threshold: float = Field(default=0.85, ge=0, le=1)
 
     @model_validator(mode="after")
     def _overlap_smaller_than_chunk(self) -> RagSettings:
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("rag.chunk_overlap must be smaller than rag.chunk_size")
         return self
+
+
+class IngestionSettings(BaseModel):
+    """File uploads and URL fetching."""
+
+    upload_dir: Path = DATA_DIR / "uploads"
+    max_upload_mb: int = Field(default=20, gt=0)
+    allowed_extensions: list[str] = Field(
+        default_factory=lambda: [".pdf", ".docx", ".html", ".htm", ".md", ".txt", ".csv"]
+    )
+    url_timeout: float = Field(default=20.0, gt=0)
+    url_max_bytes: int = Field(default=5_000_000, gt=0)
+
+    @field_validator("allowed_extensions")
+    @classmethod
+    def _normalise_extensions(cls, value: list[str]) -> list[str]:
+        return [ext.lower() if ext.startswith(".") else f".{ext.lower()}" for ext in value]
+
+    @property
+    def max_upload_bytes(self) -> int:
+        """Upload size limit in bytes."""
+        return self.max_upload_mb * 1024 * 1024
+
+
+class SQLSettings(BaseModel):
+    """Text-to-SQL limits."""
+
+    row_limit: int = Field(default=200, gt=0)
+    timeout_s: float = Field(default=5.0, gt=0)
+    max_retries: int = Field(default=2, ge=0)
+
+
+class ChatSettings(BaseModel):
+    """Answer generation."""
+
+    history_messages: int = Field(default=6, ge=0)
+    max_answer_tokens: int = Field(default=1024, gt=0)
+
+
+class LearningSettings(BaseModel):
+    """Self-updating knowledge base."""
+
+    auto_approve_threshold: int = Field(default=3, gt=0)
+    gap_window_days: int = Field(default=7, gt=0)
+    gap_similarity: float = Field(default=0.8, ge=0, le=1)
+
+
+class JobSettings(BaseModel):
+    """Background jobs and the re-sync scheduler."""
+
+    max_concurrency: int = Field(default=2, gt=0)
+    scheduler_enabled: bool = False
+    url_resync_minutes: int = Field(default=60, gt=0)
+    schema_resync_hours: int = Field(default=24, gt=0)
 
 
 class SecuritySettings(BaseModel):
@@ -124,6 +180,11 @@ class Settings(BaseSettings):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     rag: RagSettings = Field(default_factory=RagSettings)
+    ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
+    sql: SQLSettings = Field(default_factory=SQLSettings)
+    chat: ChatSettings = Field(default_factory=ChatSettings)
+    learning: LearningSettings = Field(default_factory=LearningSettings)
+    jobs: JobSettings = Field(default_factory=JobSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     hf_home: Path = Field(
         default=DATA_DIR / "hf-cache",

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from kbbot.core.config import Settings
+from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.ports import (
     ConversationRepository,
     DocumentRepository,
@@ -20,6 +21,7 @@ from kbbot.domain.ports import (
     TenantRepository,
 )
 from kbbot.infrastructure.db.engine import create_engine, create_session_factory, ping
+from kbbot.infrastructure.db.migrations import current_revision, head_revision
 from kbbot.infrastructure.db.repositories import (
     SqlConversationRepository,
     SqlDocumentRepository,
@@ -33,6 +35,10 @@ from kbbot.infrastructure.llm.fallback import FallbackLLM
 from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
+
+ALEMBIC_DIR = BACKEND_DIR / "alembic"
+
+DbStatus = Literal["ok", "outdated", "error"]
 
 
 @dataclass(slots=True, kw_only=True)
@@ -51,10 +57,20 @@ class Container:
     llm: LLMPort
     embedder: EmbedderPort
     reranker: RerankerPort
+    migration_head: str | None = None
 
     async def app_db_ok(self) -> bool:
         """Health probe for the application database."""
         return await ping(self.app_db_engine)
+
+    async def app_db_status(self) -> DbStatus:
+        """``ok``, ``outdated`` (migrations missing) or ``error`` (unreachable)."""
+        if not await self.app_db_ok():
+            return "error"
+        if self.migration_head is None:
+            return "ok"
+        current = await current_revision(self.app_db_engine)
+        return "ok" if current == self.migration_head else "outdated"
 
     async def aclose(self) -> None:
         """Release resources held by the singletons."""
@@ -129,4 +145,5 @@ async def build_container(settings: Settings) -> Container:
             query_cache_size=settings.embedding.query_cache_size,
         ),
         reranker=build_reranker(settings),
+        migration_head=head_revision(ALEMBIC_DIR),
     )

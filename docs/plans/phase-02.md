@@ -1,0 +1,184 @@
+# Phase 2 (Prompts 6–10) — Intelligence: step-by-step plan
+
+- Status: approved 2026-12-19
+- Progress is tracked as checkboxes in [`docs/IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
+
+## Context
+
+Phase 1 (Prompts 1–5) is built on `feature/phase-02`. Prompt 1 was the scaffold; Prompts 2–5 are core, domain + ports, storage adapters and model adapters. The audit today found:
+- ruff and ruff-format pass, `mypy --strict` passes (src, and also `tests/fakes.py`), 98 tests pass, 1 slow test is deselected.
+- Only an empty `API_KEY=` line was ever committed in git history, so no key leaked through git.
+- The ML extra (sentence-transformers) is **not** installed in `.venv`.
+
+Phase 2 adds the "intelligence": ingestion, hybrid retrieval, Text-to-SQL, chat orchestration with SSE, and the self-learning loop. Requirements come from `docs/DEVELOPMENT_PROMPTS.md` Prompts 6–10. Rules that hold throughout:
+- Keep the Phase 1 architecture: api → application → domain ← infrastructure, and only `core/container.py` wires adapters.
+- Keep the pins: openai 2.x, Groq default model `openai/gpt-oss-120b`.
+- tenant_id comes from the `X-Tenant-ID` header until Prompt 13.
+
+Decisions the user made:
+- Parsers: light parsers as normal dependencies, docling in the optional `ml` extra, with automatic fallback.
+- The plan lives in `docs/plans/phase-02.md`, linked from `docs/IMPLEMENTATION_PLAN.md`.
+- One commit per sub-step, each with green tests.
+
+## Audit findings that shape Phase 2 (fix in Step 0 or where noted)
+
+1. **No tenant dependency in the API.** `core/logging.py` only binds `X-Tenant-ID` to logs. Phase 2 routes need one `TenantDep` (and an optional `X-User-ID` → `UserDep`; feedback auto-approval counts distinct users, and NULL users never count). Prompt 13 then swaps a single function for JWT.
+2. **The test `client` fixture never runs migrations**, so the API tests in Phase 2 would hit an empty app DB. Add a `migrated_client` fixture that reuses `alembic_config()` from `tests/integration/conftest.py`. Move that helper to a shared place.
+3. **The app DB has no WAL.** `infrastructure/db/engine.py::_sqlite_pragmas` only sets foreign_keys and busy_timeout. Background ingestion writes would block chat reads, so add `journal_mode=WAL`.
+4. **Pylance flags the `SessionFactory` alias** in `infrastructure/db/repositories.py`. Make it an explicit `TypeAlias` (open follow-up in IMPLEMENTATION_PLAN.md).
+5. **No migration guard.** Health should report `db: "outdated"` when the alembic revision ≠ head (open follow-up). Phase 2 adds migrations, so this now matters.
+6. **No single transaction across two SQLite files.** Chunk rows live in `app.db` and vectors + FTS in `vectors.db`, but Prompt 6 asks for "one unit of work". Use ordered writes with compensation (Step 6.3) and record the decision in `docs/adr/0005-ingestion-consistency.md`. 0003 and 0004 stay reserved for Prompt 14.
+7. **`LLMPort.stream` hides token usage.** Prompt 9 must persist usage, so add an optional `usage: UsageCollector | None` kwarg. `UsageCollector` is a mutable domain dataclass. Send `stream_options={"include_usage": True}`. FallbackLLM passes the collector through.
+8. **Port gaps** to close where they first matter (always update `tests/fakes.py` and the SQL repos too):
+   - `ShopDatabasePort.execute_readonly` gains `params`.
+   - `IngestionJobRepository` gains `list_recent` and `list_unfinished`.
+   - `TenantRepository` gains `list_all`.
+   - `KnowledgeRepository` gains `get_*_by_message`.
+   - `ConversationRepository` gains `list_assistant_messages_since`.
+   - `FeedbackRepository` gains `list_since`.
+
+## Step 0 — Prep (1 commit: `chore: phase 2 prep`)
+
+- Copy this plan to `docs/plans/phase-02.md`. In `docs/IMPLEMENTATION_PLAN.md`: link to it, close the two secret follow-ups (history is clean; rotating the key is still advised if it was ever shared outside the repo), and keep one checkbox per sub-step.
+- Save a memory: "plans go in docs/plans/, status in docs/IMPLEMENTATION_PLAN.md".
+- Fixes 2–5 above.
+- `api/deps.py`: add `TenantDep`:
+  - It validates `^[a-z0-9][a-z0-9_-]{0,35}$`.
+  - An unknown tenant raises `NotFound`.
+- Startup seeds the `demo` tenant idempotently (get-or-create helper in the lifespan; development/test env only).
+- Settings: add the new groups, all with defaults, and update `.env.example` and `tests/unit/test_settings.py`.
+  - `ingestion`: upload_dir, max_upload_mb, allowed_extensions, url_timeout, url_max_bytes.
+  - `sql`: row_limit=200, timeout_s=5, max_retries=2.
+  - `chat`: history_messages=6, max_answer_tokens.
+  - `learning`: auto_approve_threshold=3, gap_window_days=7, gap_similarity=0.8.
+  - `jobs`: max_concurrency=2, scheduler_enabled, url_resync_minutes=60, schema_resync_hours=24.
+  - `rag`: rrf_k=60, verified_answer_threshold=0.85.
+- `pyproject.toml`:
+  - Base deps gain pypdf, python-docx, beautifulsoup4, markdownify, apscheduler>=3.10,<4.
+  - New `data` extra: datasets, faker.
+  - The `ml` extra gains docling.
+  - `tasks.ps1` gets `install-data`.
+
+## Prompt 6 — Ingestion pipeline + HF data
+
+| Sub-step | Files | Notes |
+|---|---|---|
+| 6.1 Parsers | `infrastructure/parsing/{pdf,docx,html,markdown,text,csv,docling,registry}.py` | Each implements `ParserPort` and returns Markdown + metadata (filename, pages, mime). **PDF/DOCX:** `DoclingParser` when importable, else pypdf / python-docx. **HTML:** BeautifulSoup strips script/nav, then markdownify. **CSV:** a Markdown table plus one line per row. `ParserRegistry` (itself a ParserPort) picks a parser by extension or content-type; an unsupported type raises `ValidationFailed`. Blocking work runs in `asyncio.to_thread`. Tests use tiny fixtures built in code (python-docx and a minimal PDF bytes fixture). |
+| 6.2 Chunker | `application/ingestion/chunker.py`, `application/ingestion/tokens.py` | `StructureAwareChunker(ChunkerPort)` splits by heading tree, then paragraphs, then sentences (`.?!` plus Bangla `।`, `?`). It packs to `chunk_size` tokens with `chunk_overlap` and prepends `"Title > H1 > H2"`. Token counting goes through an injected `TokenCounter` protocol; the default is a regex approximation, with no tokenizer dependency in the application layer. Metadata holds heading_path and position. Tests: English and Bangla boundaries, overlap, oversize sentence hard-split, heading prefix. |
+| 6.3 Use case + ADR 0005 | `application/ingestion/ingest_document.py`, `application/ingestion/delete_document.py`, `docs/adr/0005-ingestion-consistency.md` | Steps: parse → sha256 of the normalised markdown → if `get_document_by_uri` has the same hash, return *skipped* → chunk → embed in `embedding.batch_size` batches → **upsert new vectors** (new chunk ids; metadata: title, uri, document_id, heading_path, position) → `replace_chunks` + `save_document` with the new hash (the hash is written last, so a crash means re-ingestion) → delete the old chunk ids' vectors. If the DB write fails, delete the new vector ids, then re-raise. `DeleteDocument` removes vectors, then rows. It returns `IngestResult(status, chunks)`. Tests: unchanged hash skipped, changed doc replaces vectors, delete removes vectors, compensation on failure. |
+| 6.4 Job queue | `infrastructure/jobs/asyncio_queue.py`, `application/ingestion/handlers.py` | `AsyncioJobQueue(JobQueuePort)`: tasks run under an `asyncio.Semaphore(jobs.max_concurrency)` and are kept in a set. Status goes queued → running → succeeded/failed, with counts saved through `IngestionJobRepository`. On startup, unfinished jobs are marked failed ("interrupted by restart"). `aclose()` cancels and awaits. Handlers: `ingest_upload` (reads the stored file from `upload_dir/<tenant>/<source>/`) and `ingest_url`. URL fetch is an `infrastructure/http/fetcher.py` adapter (httpx, size and time limits, SSRF guard that blocks private/loopback IPs). Container wires it; `aclose` stops it. |
+| 6.5 API | `api/v1/routers/{sources,documents,jobs}.py`, `api/schemas/{sources,documents,jobs}.py` | `POST /sources/upload` (multipart, size and extension limits, 202 + job), `POST /sources/url` (202 + job), `GET /jobs/{id}`, `GET /jobs` (recent, for Prompt 12), `GET /documents`, `DELETE /documents/{id}` (204). Tests use `migrated_client` with fakes for the embedder (override the container embedder with `FakeEmbedder(dim=1024)` in a fixture). |
+| 6.6 HF loader | `scripts/load_hf_datasets.py` | argparse: `--limit`, `--tenant demo`, `--dataset`. Groups bitext rows by intent → one Markdown FAQ doc per intent (question variants + the most frequent response, ties go to the shortest). Ingests through `IngestDocument` with uri `hf://bitext/<intent>` (idempotent by hash), building the container from settings. Needs the `data` + `ml` extras. The grouping function gets a unit test without network. |
+
+## Prompt 7 — Retrieval
+
+- 7.1 `application/retrieval/fusion.py`: a pure `reciprocal_rank_fusion(lists, k)` function, with unit tests for ordering, ties and duplicates.
+- 7.2 `application/retrieval/retrieve.py`: the `Retrieve` use case. Steps:
+  1. `embed_query`.
+  2. `search_vector` and `search_keyword` (top `rag.top_k`, kinds chunk + verified_answer), run concurrently with `asyncio.gather`.
+  3. RRF.
+  4. Map `VectorHit` → `RetrievedChunk` (title and uri come from metadata).
+  5. `reranker.rerank` to `rerank_top_n`.
+  6. If the best verified_answer's **raw cosine** ≥ `rag.verified_answer_threshold`, put it first with `from_verified=True`.
+
+  Each step is wrapped in `core.logging.log_step`. Tests with fakes: RRF order, tenant isolation, verified short-circuit, empty result.
+
+## Prompt 8 — Shop DB + Text-to-SQL
+
+- 8.1 `scripts/seed_shop_db.py` (Faker, seeded RNG): builds the 8 tables with tenant_id and indexes. Tenant `demo` gets the full volumes (500 customers / 200 products / 3,000 orders over 18 months, BDT prices). Tenant `acme` gets a tiny dataset so tenant isolation is testable.
+- 8.2 `infrastructure/shop/sqlite_shop_db.py` (`ShopDatabasePort`):
+  - Opens `file:…?mode=ro` with `PRAGMA query_only=ON`.
+  - A `set_progress_handler` deadline enforces `timeout_s`.
+  - Runs in `to_thread` and fetches `row_limit + 1` rows to set `truncated`.
+  - `get_schema` reads `sqlite_master` and `pragma_table_info`.
+  - A raw DB error becomes a domain `SQLExecutionFailed` (generic message to users, details only in logs).
+- 8.3 Schema catalog:
+  - Migration `0002_schema_annotations` adds the table (tenant_id, table_name, column_name nullable, description).
+  - Add a `SchemaAnnotationRepository` port + SQL repo + fake.
+  - `application/sql/schema_catalog.py` merges the schema, annotations and 3 sample values per column into table cards and embeds them as `kind=schema` (vector id `schema:<tenant>:<table>`).
+  - The `index_schema` job handler.
+  - Admin endpoints `GET/PUT /admin/schema/tables/{name}` for descriptions; saving re-indexes that card.
+- 8.4 `scripts/load_sql_examples.py`:
+  - Takes the gretelai rows whose `domain` matches a retail/e-commerce list (`--limit`) and stores them as vector rows `kind=sql_example` with metadata `origin=gretel`.
+  - Adds 20 hand-written shop examples as approved `SQLExample` rows + vectors.
+- 8.5 `application/sql/validator.py` (sqlglot, sqlite dialect):
+  - Allows exactly one statement, and it must be a SELECT (CTEs allowed).
+  - Rejects PRAGMA, ATTACH, writes and DDL.
+  - Allows only tables from the catalog.
+  - **Tenant injection:** every table reference becomes `(SELECT * FROM t WHERE tenant_id = :tenant_id) AS t`. This is correct for joins, outer joins, subqueries and CTEs, and the tenant value is a bound parameter.
+  - Enforces `LIMIT ≤ sql.row_limit`.
+  - Returns `SQLQuery(validated=True)`; a violation raises `UnsafeSQL`.
+- 8.6 `application/sql/generate_sql.py`:
+  1. Schema search + example search.
+  2. Prompt `prompts/sql_generate.v1.md.jinja` with DDL, notes, examples, today's date (`ClockPort`) and the dialect.
+  3. `complete_json` → `{sql, tables, reasoning}`.
+  4. Validate, then execute.
+  5. On `UnsafeSQL` or an execution error, re-prompt with the error (`sql_repair.v1`), at most `sql.max_retries` times.
+
+  Returns `(SQLQuery, SQLResult)`.
+- Tests:
+  - Validator: blocks DELETE/UPDATE/DROP, multiple statements, unknown tables and PRAGMA; the tenant filter is present in joins and subqueries; LIMIT is clamped.
+  - Retry path with `FakeLLM`.
+  - Integration: run against a seeded temp shop.db.
+
+## Prompt 9 — Chat orchestration + SSE
+
+- 9.1 `application/chat/guardrails.py`:
+  - Max chars.
+  - Injection heuristics (EN + BN phrases such as "ignore previous instructions" or requests for the system prompt) → a polite refusal answer, not a 500.
+  - `mask_pii()` for emails, phones and card-like numbers, used by a structlog processor for logged questions.
+- 9.2 `application/chat/rewrite.py`: uses the last `chat.history_messages` messages to produce a standalone question. It skips the LLM when there is no history.
+- 9.3 `application/chat/router.py`: keyword pre-checks first (order-id regex, "how many", "top", "total", "কত", "কয়টি" → sql; greetings → chitchat; Bangla script → language bn). Otherwise `complete_json` → RouteDecision.
+- 9.4 `application/chat/answer_question.py`:
+  - Flow: guardrails → load/create conversation → rewrite → route → retrieve and/or generate_sql (hybrid = both, concurrently) → prompt `answer.v1` (context only, "I don't know" in the user's language, `[n]` citations) → stream.
+  - The use case yields domain events: `Meta`, `Token`, `Citations`, `SqlBlock`, `Done`, `Error`.
+  - It persists the user message and the assistant message. Assistant metadata: route, language, standalone_question, chunk_ids, sql, row_count, `answered` flag, step timings, token usage.
+  - Empty retrieval gets a deterministic "I don't know" without calling the LLM.
+- 9.5 API:
+  - `api/sse.py` (event serialiser + `StreamingResponse`, no new dependency).
+  - `POST /chat` (body: question, conversation_id?).
+  - `GET /conversations/{id}` (messages with citations and metadata).
+  - Errors after the stream has started become an `error` event.
+- Tests: each route with fakes, SSE event order (meta first, done last), "I don't know" on empty retrieval, injection refusal, persistence fields.
+
+## Prompt 10 — Learning loop
+
+- 10.1 `application/learning/record_feedback.py` + `POST /messages/{id}/feedback`:
+  - A thumbs-up on a rag/hybrid answer upserts a pending `VerifiedAnswer` (question = standalone_question); on an sql answer it upserts a pending `SQLExample`.
+  - When distinct up-voters reach `learning.auto_approve_threshold`, the item is approved and indexed.
+- 10.2 `application/learning/review.py`:
+  - Approve, reject and edit.
+  - Only approval embeds (`kind=verified_answer` / `sql_example`).
+  - Reject removes any existing vector, so rejected items are never indexed.
+  - Admin API: `GET /admin/verified-answers?status=`, `POST …/{id}/approve|reject`, `PATCH …/{id}`, and the same set for `/admin/sql-examples`.
+- 10.3 `application/learning/gap_report.py`:
+  - Inputs: unanswered assistant messages + thumbs-down from the last `gap_window_days`.
+  - Embeds the questions and clusters them greedily (centroid cosine ≥ `gap_similarity`, pure Python).
+  - Returns the top topics with counts and example questions.
+  - `GET /admin/gap-report`.
+- 10.4 `application/learning/resync.py` + `infrastructure/jobs/scheduler.py`:
+  - APScheduler `AsyncIOScheduler` starts in the lifespan when `jobs.scheduler_enabled` is set (off in tests).
+  - Every `url_resync_minutes` it enqueues `ingest_url` for every URL source of every tenant; unchanged hashes are skipped and missing pages (404) delete the document.
+  - Every `schema_resync_hours` it runs `index_schema`.
+  - `POST /admin/resync`.
+- Tests: approval threshold (distinct users, the same user twice counts once), rejected items never reach the vector store, resync skips unchanged and deletes removed, gap clustering groups similar questions.
+
+## Reuse (do not re-implement)
+
+- `core/logging.py::log_step` for step timings.
+- `core/errors.py` domain errors and `core/error_handlers.py`: every new error maps there.
+- `prompts/render_prompt` for every new prompt (`*.v1.md.jinja`).
+- `SqliteVecStore` upsert/delete/search, and `fts_query` for keyword search.
+- `domain/ids.new_id`, `domain/models/common.freeze` and `require`.
+- `tests/fakes.py` for every port: extend it, don't duplicate it.
+- `tests/integration/conftest.py::alembic_config` and the `vector_store` fixtures.
+
+## Verification (each sub-step, then at the end of each prompt)
+
+- `cd backend; .\tasks.ps1 check`: ruff, format, `mypy --strict`, pytest with coverage. Coverage on `domain` + `application` must stay ≥ 80%.
+- `.\tasks.ps1 migrate`: alembic upgrades cleanly; `test_migrations` covers 0002.
+- End of Prompt 6: `.\tasks.ps1 install-ml; .\tasks.ps1 install-data; python scripts\load_hf_datasets.py --limit 2000`, then `GET /api/v1/documents` lists the intent FAQ docs.
+- End of Prompt 8: `python scripts\seed_shop_db.py; python scripts\load_sql_examples.py --limit 50`.
+- End of Prompt 9: `.\tasks.ps1 run`, then `curl.exe -N -X POST localhost:8000/api/v1/chat -H "X-Tenant-ID: demo" -H "Content-Type: application/json" -d '{"question":"How do I cancel my order?"}'` streams meta → token… → citations → done. A "How many orders were delivered last month?" question streams an `sql` event.
+- End of Prompt 10: a thumbs-up ×3 (different `X-User-ID`) auto-approves, and the next similar question returns `from_verified`. `GET /admin/gap-report` returns clusters.
+- After each sub-step: update the checkboxes in `docs/IMPLEMENTATION_PLAN.md`, then commit with the Co-Authored-By trailer.

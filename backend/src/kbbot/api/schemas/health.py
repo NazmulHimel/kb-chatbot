@@ -14,4 +14,4 @@ class HealthResponse(BaseModel):
     version: str
     environment: str
     llm_provider: str
-    db: Literal["ok", "error"]
+    db: Literal["ok", "outdated", "error"]

@@ -79,3 +79,31 @@ def test_empty_api_key_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
     _clean_env(monkeypatch)
     monkeypatch.setenv("KBBOT_LLM__API_KEY", "")
     assert Settings(_env_file=None).llm.api_key is None  # type: ignore[call-arg]
+
+
+def test_phase2_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.sql.row_limit == 200
+    assert settings.sql.timeout_s == 5.0
+    assert settings.sql.max_retries == 2
+    assert settings.chat.history_messages == 6
+    assert settings.learning.auto_approve_threshold == 3
+    assert settings.jobs.scheduler_enabled is False
+    assert settings.rag.rrf_k == 60
+    assert settings.ingestion.upload_dir == DATA_DIR / "uploads"
+    assert settings.ingestion.max_upload_bytes == 20 * 1024 * 1024
+
+
+def test_allowed_extensions_are_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_INGESTION__ALLOWED_EXTENSIONS", '["PDF", ".Md"]')
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.ingestion.allowed_extensions == [".pdf", ".md"]
+
+
+def test_verified_threshold_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_RAG__VERIFIED_ANSWER_THRESHOLD", "1.5")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]

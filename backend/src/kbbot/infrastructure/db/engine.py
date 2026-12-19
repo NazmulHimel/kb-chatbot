@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,30 +16,48 @@ from sqlalchemy.ext.asyncio import (
 )
 
 
-def ensure_sqlite_parent_dir(url: str) -> None:
-    """Create the folder of a file-based SQLite URL so the first connect does not fail."""
+def _plain_sqlite_file(url: str) -> str | None:
+    """Path of a writable, file-based SQLite URL; None for memory, URI or other databases."""
     parsed = make_url(url)
     if not parsed.drivername.startswith("sqlite") or not parsed.database:
-        return
+        return None
     database = parsed.database
     if database == ":memory:" or database.startswith("file:"):
-        return
-    Path(database).parent.mkdir(parents=True, exist_ok=True)
+        return None
+    return database
 
 
-def _sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.execute("PRAGMA busy_timeout=5000")
-    cursor.close()
+def ensure_sqlite_parent_dir(url: str) -> None:
+    """Create the folder of a file-based SQLite URL so the first connect does not fail."""
+    database = _plain_sqlite_file(url)
+    if database is not None:
+        Path(database).parent.mkdir(parents=True, exist_ok=True)
+
+
+def _pragmas(*, wal: bool) -> Callable[[Any, Any], None]:
+    def apply(dbapi_connection: Any, _record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        if wal:
+            # Readers (chat) keep working while background ingestion writes.
+            cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+    return apply
 
 
 def create_engine(url: str, *, echo: bool = False) -> AsyncEngine:
-    """Create an async engine. SQLite gets its folder created and foreign keys enabled."""
+    """Create an async engine.
+
+    SQLite gets its folder created and foreign keys enabled; writable file databases also use
+    WAL journal mode so reads are not blocked by a writer.
+    """
     ensure_sqlite_parent_dir(url)
     engine = create_async_engine(url, echo=echo)
     if engine.dialect.name == "sqlite":
-        event.listen(engine.sync_engine, "connect", _sqlite_pragmas)
+        wal = _plain_sqlite_file(url) is not None
+        event.listen(engine.sync_engine, "connect", _pragmas(wal=wal))
     return engine
 
 

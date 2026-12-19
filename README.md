@@ -22,10 +22,12 @@ Copy-Item ..\.env.example ..\.env   # then fill in KBBOT_LLM__API_KEY (Groq)
 .\tasks.ps1 run                     # http://127.0.0.1:8000/api/v1/health
 ```
 
-Local models (bge-m3 embeddings, bge reranker) need PyTorch and are an optional extra, so the
-first install stays small. Models download to `data/hf-cache` (`HF_HOME`) on first use:
+Local models (bge-m3 embeddings, bge reranker, docling PDF/DOCX parsing) need PyTorch and are
+an optional extra, so the first install stays small. Models download to `data/hf-cache`
+(`HF_HOME`) on first use. Without docling, PDF and DOCX are parsed with pypdf and python-docx:
 
 ```powershell
-.\tasks.ps1 install-ml   # pip install -e ".[dev,ml]"
-.\tasks.ps1 test-slow    # runs the @slow tests that load the real models
+.\tasks.ps1 install-ml     # pip install -e ".[dev,ml]"
+.\tasks.ps1 test-slow      # runs the @slow tests that load the real models
+.\tasks.ps1 install-data   # pip install -e ".[dev,data]" (Hugging Face datasets, Faker)
 ```

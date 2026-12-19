@@ -11,22 +11,36 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from kbbot import __version__
 from kbbot.api.v1.router import api_router
+from kbbot.application.tenants.ensure_tenant import EnsureTenant
 from kbbot.core.config import Settings, get_settings
-from kbbot.core.container import build_container
+from kbbot.core.container import Container, build_container
 from kbbot.core.error_handlers import register_exception_handlers
-from kbbot.core.logging import RequestContextMiddleware, configure_logging
+from kbbot.core.logging import DEFAULT_TENANT_ID, RequestContextMiddleware, configure_logging
+
+log = structlog.get_logger("kbbot.app")
+
+
+async def seed_demo_tenant(container: Container) -> None:
+    """Create the ``demo`` tenant outside production, once the database is migrated."""
+    if container.settings.app.env == "production":
+        return
+    db = await container.app_db_status()
+    if db != "ok":
+        log.warning("app.db_not_ready", db=db, hint="run: .\\tasks.ps1 migrate")
+        return
+    await EnsureTenant(container.tenants).execute(DEFAULT_TENANT_ID, "Demo shop")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI app. Pass ``settings`` in tests; otherwise ``.env`` is used."""
     settings = settings or get_settings()
     configure_logging(settings.app.log_level, json=settings.app.log_json)
-    log = structlog.get_logger("kbbot.app")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         container = await build_container(settings)
         app.state.container = container
+        await seed_demo_tenant(container)
         log.info("app.started", env=settings.app.env, llm_provider=settings.llm.provider)
         try:
             yield

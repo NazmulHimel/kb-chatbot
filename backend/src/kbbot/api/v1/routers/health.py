@@ -13,12 +13,12 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health", response_model=HealthResponse)
 async def health(container: ContainerDep) -> HealthResponse:
-    """Report version, configured LLM provider and database reachability."""
-    db_ok = await container.app_db_ok()
+    """Report version, configured LLM provider and database state (reachable and migrated)."""
+    db = await container.app_db_status()
     return HealthResponse(
-        status="ok" if db_ok else "degraded",
+        status="ok" if db == "ok" else "degraded",
         version=__version__,
         environment=container.settings.app.env,
         llm_provider=container.settings.llm.provider,
-        db="ok" if db_ok else "error",
+        db=db,
     )

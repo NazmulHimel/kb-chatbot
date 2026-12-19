@@ -32,5 +32,7 @@ async def test_container_does_not_load_models_at_startup(settings: Settings) -> 
         assert not container.embedder.loaded
         assert container.embedder.dimension == settings.vector.dim
         assert await container.app_db_ok()
+        assert container.migration_head is not None
+        assert await container.app_db_status() == "outdated"  # temp DB is not migrated
     finally:
         await container.aclose()

@@ -6,7 +6,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine, inspect
 
 from kbbot.infrastructure.db.models import Base
-from tests.integration.conftest import alembic_config
+from tests.helpers import alembic_config
 
 TABLES = {
     "tenants",

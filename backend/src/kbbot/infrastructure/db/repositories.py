@@ -6,6 +6,7 @@ Each public method runs in its own transaction. Every query filters by ``tenant_
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TypeAlias
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -38,7 +39,7 @@ from kbbot.infrastructure.db.models import (
     VerifiedAnswerRow,
 )
 
-SessionFactory = async_sessionmaker[AsyncSession]
+SessionFactory: TypeAlias = async_sessionmaker[AsyncSession]
 
 
 class SqlTenantRepository:

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from kbbot.core.config import DatabaseSettings, Settings, VectorSettings
 from kbbot.main import create_app
+from tests.helpers import migrate
 
 
 @pytest.fixture
@@ -30,4 +31,18 @@ def settings(tmp_path: Path) -> Settings:
 def client(settings: Settings) -> Iterator[TestClient]:
     """A TestClient that runs the app lifespan."""
     with TestClient(create_app(settings)) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def migrated_settings(settings: Settings) -> Settings:
+    """Same as ``settings``, with the app database migrated to head."""
+    migrate(settings.db.app_db_url)
+    return settings
+
+
+@pytest.fixture
+def migrated_client(migrated_settings: Settings) -> Iterator[TestClient]:
+    """A TestClient whose app database is migrated (so the ``demo`` tenant is seeded)."""
+    with TestClient(create_app(migrated_settings)) as test_client:
         yield test_client

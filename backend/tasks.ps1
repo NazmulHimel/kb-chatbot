@@ -7,7 +7,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("install", "install-ml", "lint", "format", "typecheck", "test", "test-slow", "migrate", "run", "check")]
+    [ValidateSet("install", "install-ml", "install-data", "lint", "format", "typecheck", "test", "test-slow", "migrate", "run", "check")]
     [string]$Task = "check"
 )
 
@@ -38,6 +38,10 @@ switch ($Task) {
     "install-ml" {
         Assert-Venv
         Invoke-Checked $Python @("-m", "pip", "install", "-e", ".[dev,ml]")
+    }
+    "install-data" {
+        Assert-Venv
+        Invoke-Checked $Python @("-m", "pip", "install", "-e", ".[dev,data]")
     }
     "lint" {
         Assert-Venv

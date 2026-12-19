@@ -5,6 +5,7 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
+- Phase 2: Step 0 (prep) done; Prompt 6 next. See [docs/plans/phase-02.md](plans/phase-02.md).
 - Backend quality gate: Ruff passes, strict MyPy passes, 98 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
@@ -20,64 +21,74 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 
 ### Follow-up findings
 
-- [ ] Rotate/revoke the Groq key if `.env.example` contained an active key or if it was ever shared outside the repository.
-- [ ] Confirm no secret is present in Git history; `.env` itself is ignored and should remain untracked.
-- [ ] Pylance reports six `reportInvalidTypeForm` diagnostics in `infrastructure/db/repositories.py` around the `SessionFactory` alias. Runtime and MyPy are currently passing, but this alias should be converted to an explicit PEP 613 type alias before future repository work.
+- [x] Git history checked (2026-12-19): only an empty `KBBOT_LLM__API_KEY=` was ever committed, so no key leaked through Git. Still rotate the Groq key if it was ever shared outside the repository.
+- [x] `.env` is ignored and untracked.
+- [x] `SessionFactory` in `infrastructure/db/repositories.py` is now an explicit `TypeAlias` (Phase 2 Step 0).
 - [ ] Pylance reports deprecation-style context-manager return annotations and unused callback parameters. These are low-priority cleanup items, not runtime failures.
-- [ ] Add a startup/health guard for missing Alembic migrations if database readiness is treated as a release gate.
+- [x] Health reports `db: "outdated"` when the Alembic revision is behind head (Phase 2 Step 0).
 - [ ] Keep Pydantic in infrastructure/domain boundary code intentionally limited to structured LLM schema validation; domain entities and ports remain framework-free apart from the existing Pydantic schema bound.
 
 ## Execution rules
 
-- Implement one prompt at a time, in order.
-- Before each prompt: state files to create/change and report a short plan here if the plan changes.
-- After each prompt: update this document, run targeted tests plus the relevant quality gate, commit, then proceed.
+- Implement one prompt at a time, in order, one commit per sub-step with green tests.
+- Detailed plans live in `docs/plans/` (one file per phase); this file tracks status.
+- Before each prompt: state files to create/change and update the phase plan if it changes.
+- After each sub-step: update the checkboxes below, run `backend\tasks.ps1 check`, commit, then proceed.
 - Do not change the Phase 1 architecture or dependency pins without an ADR and explicit approval.
-- Put future plans and status in this file; do not rely only on chat/session memory.
+- Put future plans and status in the repository; do not rely only on chat/session memory.
 
 ## Phase 2 — Intelligence (Prompts 6-10)
 
+Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
+
+### Step 0 — Prep
+
+- [x] Phase 2 plan saved to `docs/plans/phase-02.md`.
+- [x] `migrated_client` test fixture; shared `alembic_config` helper.
+- [x] WAL journal mode for the file-based app database.
+- [x] `SessionFactory` explicit type alias.
+- [x] Migration guard in health (`db: ok | outdated | error`).
+- [x] `TenantDep` / `UserDep` API dependencies; `demo` tenant seeded at startup (development/test).
+- [x] Settings groups: ingestion, sql, chat, learning, jobs; new rag fields.
+- [x] Dependencies: light parsers, APScheduler, `data` extra, docling in `ml`; `tasks.ps1 install-data`.
+
 ### Prompt 6 — Ingestion pipeline and Hugging Face data
 
-- [ ] Implement PDF/DOCX/HTML/Markdown/TXT/CSV parsers with required fallbacks.
-- [ ] Implement the structure-aware English/Bangla chunker.
-- [ ] Implement the document ingestion use case and unchanged-hash skip behavior.
-- [ ] Implement an in-process async ingestion job queue.
-- [ ] Add source upload/URL/document/job API routes.
-- [ ] Add the Hugging Face dataset loader for tenant `demo`.
-- [ ] Add chunking, unchanged-hash, delete, and queue tests.
+- [ ] 6.1 Parsers (PDF/DOCX/HTML/Markdown/TXT/CSV, docling when installed) + registry.
+- [ ] 6.2 Structure-aware English/Bangla chunker.
+- [ ] 6.3 Ingest/delete document use cases + ADR 0005 (ingestion consistency).
+- [ ] 6.4 In-process async job queue + URL fetcher with SSRF guard.
+- [ ] 6.5 Sources/documents/jobs API routes.
+- [ ] 6.6 Hugging Face dataset loader for tenant `demo`.
 
 ### Prompt 7 — Retrieval
 
-- [ ] Implement vector/BM25 retrieval with tenant and kind filtering.
-- [ ] Implement Reciprocal Rank Fusion and reranking.
-- [ ] Implement verified-answer short-circuit behavior.
-- [ ] Add retrieval timing logs and tenant-isolation tests.
+- [ ] 7.1 Reciprocal Rank Fusion.
+- [ ] 7.2 Retrieve use case: hybrid search, rerank, verified-answer short-circuit, timings.
 
 ### Prompt 8 — Text-to-SQL
 
-- [ ] Seed the shop database with all required tables and realistic data.
-- [ ] Implement read-only SQLite execution and schema descriptions.
-- [ ] Index table cards and SQL examples.
-- [ ] Implement sqlglot validation, tenant injection, and result limits.
-- [ ] Implement LLM SQL repair retries and safe error mapping.
-- [ ] Add SQL safety and retry tests.
+- [ ] 8.1 Shop database seed script (`demo` + `acme`).
+- [ ] 8.2 Read-only SQLite shop adapter with timeout.
+- [ ] 8.3 Schema catalog, annotations migration, table cards, admin schema API.
+- [ ] 8.4 SQL examples loader (gretelai + 20 hand-written).
+- [ ] 8.5 sqlglot validator with tenant injection and LIMIT.
+- [ ] 8.6 GenerateSQL use case with repair retries.
 
 ### Prompt 9 — Chat orchestration
 
-- [ ] Implement guardrails, follow-up rewriting, and routing.
-- [ ] Implement RAG/SQL/hybrid/chitchat answer orchestration.
-- [ ] Implement SSE meta/token/citations/sql/done/error events.
-- [ ] Persist conversations, messages, route, evidence, SQL, latency, and usage.
-- [ ] Add route, SSE ordering, and empty-retrieval tests.
+- [ ] 9.1 Guardrails and PII masking.
+- [ ] 9.2 Follow-up rewriting.
+- [ ] 9.3 Router with keyword pre-checks.
+- [ ] 9.4 AnswerQuestion use case with persistence.
+- [ ] 9.5 SSE chat and conversation API.
 
 ### Prompt 10 — Learning loop
 
-- [ ] Implement feedback recording and approval thresholds.
-- [ ] Add verified-answer and SQL-example review APIs.
-- [ ] Implement gap-report clustering.
-- [ ] Implement URL/schema re-sync scheduling.
-- [ ] Add approval, rejection, and unchanged-resync tests.
+- [ ] 10.1 Feedback recording and auto-approval.
+- [ ] 10.2 Review use cases and admin API.
+- [ ] 10.3 Knowledge-gap report.
+- [ ] 10.4 Re-sync use case and scheduler.
 
 ## Phase 3 — Product and delivery (Prompts 11-14)
 
@@ -88,4 +99,4 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 
 ## Recommended next task
 
-Start with Prompt 6 only. The first implementation slice should establish the ingestion pipeline before retrieval or chat work, preserving the existing port/adapter boundaries.
+Prompt 6.1 (parsers), then the rest of Prompt 6 in order.
