@@ -8,8 +8,10 @@ from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.ports import (
+    ChunkerPort,
     ConversationRepository,
     DocumentRepository,
     EmbedderPort,
@@ -68,6 +70,7 @@ class Container:
     embedder: EmbedderPort
     reranker: RerankerPort
     parser: ParserPort
+    chunker: ChunkerPort
     migration_head: str | None = None
 
     async def app_db_ok(self) -> bool:
@@ -169,5 +172,8 @@ async def build_container(settings: Settings) -> Container:
         ),
         reranker=build_reranker(settings),
         parser=build_parser(settings),
+        chunker=StructureAwareChunker(
+            chunk_size=settings.rag.chunk_size, chunk_overlap=settings.rag.chunk_overlap
+        ),
         migration_head=head_revision(ALEMBIC_DIR),
     )

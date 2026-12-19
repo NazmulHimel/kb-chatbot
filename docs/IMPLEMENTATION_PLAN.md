@@ -5,7 +5,7 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep) and 6.1 (parsers) done; 6.2 (chunker) next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Phase 2: Step 0 (prep), 6.1 (parsers) and 6.2 (chunker) done; 6.3 (ingest use case) next. See [docs/plans/phase-02.md](plans/phase-02.md).
 - Backend quality gate: Ruff passes, strict MyPy passes, 98 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
@@ -55,7 +55,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 ### Prompt 6 — Ingestion pipeline and Hugging Face data
 
 - [x] 6.1 Parsers (PDF/DOCX/HTML/Markdown/TXT/CSV, docling when installed) + registry.
-- [ ] 6.2 Structure-aware English/Bangla chunker.
+- [x] 6.2 Structure-aware English/Bangla chunker.
 - [ ] 6.3 Ingest/delete document use cases + ADR 0005 (ingestion consistency).
 - [ ] 6.4 In-process async job queue + URL fetcher with SSRF guard.
 - [ ] 6.5 Sources/documents/jobs API routes.
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 6.2 (structure-aware chunker), then the rest of Prompt 6 in order.
+Prompt 6.3 (ingest/delete document use cases + ADR 0005), then the rest of Prompt 6 in order.

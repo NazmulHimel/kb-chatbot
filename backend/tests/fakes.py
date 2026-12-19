@@ -57,7 +57,8 @@ from kbbot.domain.ports import (
     VectorStorePort,
 )
 
-_WORD = re.compile(r"\w+", re.UNICODE)
+# Keep Bangla vowel signs inside words (plain \w splits "ফেরত" into "ফ" and "রত").
+_WORD = re.compile(r"[\w\u0980-\u09FF]+", re.UNICODE)
 
 
 def tokens(text: str) -> list[str]:
