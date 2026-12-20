@@ -1,8 +1,9 @@
 import importlib.util
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -66,6 +67,22 @@ def test_answer_ties_go_to_the_shortest_and_questions_are_capped() -> None:
     assert len(faq.questions) == 2
     with pytest.raises(ValueError, match="max_questions"):
         build_faq_documents(rows, max_questions=0)
+
+
+def test_unique_answers_pick_the_typical_reply_not_the_shortest_outlier() -> None:
+    # Generated datasets word every reply differently, so frequency ties them all.
+    answers = [
+        "To cancel order [Order Number], open Orders, pick the order and press Cancel.",
+        "You can cancel order [Order Number]: open Orders, choose the order and press Cancel.",
+        "Open Orders, select order [Order Number] and press Cancel to cancel it.",
+        "Sure, done.",
+        "Thanks for reaching out! We value every customer and are always happy to help with "
+        "anything at all, any time of day, whatever you might need from our friendly team.",
+    ]
+    rows = [row("cancel_order", f"question {i}", answer) for i, answer in enumerate(answers)]
+    (faq,) = build_faq_documents(rows)
+    assert faq.answer in answers[:3]
+    assert build_faq_documents(list(reversed(rows))) == [faq]
 
 
 def test_output_is_deterministic_for_the_same_rows() -> None:
@@ -203,3 +220,26 @@ def test_script_arguments() -> None:
     for bad in (["--tenant", "Bad Tenant"], ["--limit", "0"], ["--questions", "-1"]):
         with pytest.raises(SystemExit):
             script.parse_args(bad)
+
+
+def test_script_downloads_into_the_settings_hf_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`datasets` reads HF_HOME at import time, so it must be set before the download."""
+    script = load_script()
+    monkeypatch.setenv("HF_HOME", "placeholder")  # so teardown restores the original state
+    monkeypatch.delenv("HF_HOME")
+    monkeypatch.setattr(script, "get_settings", lambda: SimpleNamespace(hf_home=tmp_path))
+    monkeypatch.setattr(script, "configure_logging", lambda *a, **k: None)
+    seen: dict[str, str | None] = {}
+
+    def load_dataset(name: str, *, split: str) -> list[dict[str, str]]:
+        seen["HF_HOME"] = os.environ.get("HF_HOME")
+        return []
+
+    fake = ModuleType("datasets")
+    fake.load_dataset = load_dataset  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "datasets", fake)
+
+    assert script.main([]) == 1  # no rows -> nothing to ingest
+    assert seen == {"HF_HOME": str(tmp_path)}

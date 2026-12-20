@@ -26,7 +26,7 @@ from kbbot.application.ingestion.faq import FaqDocument, build_faq_documents
 from kbbot.application.ingestion.ingest_document import IngestStatus
 from kbbot.application.tenants.ensure_tenant import EnsureTenant
 from kbbot.core.config import get_settings
-from kbbot.core.container import build_container
+from kbbot.core.container import build_container, use_hf_home
 from kbbot.core.errors import DomainError
 from kbbot.core.logging import DEFAULT_TENANT_ID, configure_logging
 
@@ -108,6 +108,8 @@ async def ingest(args: argparse.Namespace, faqs: list[FaqDocument]) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     configure_logging("WARNING", json=False)
+    # Before `datasets` is imported, so the download lands in data/hf-cache, not ~/.cache.
+    use_hf_home(get_settings())
     print(f"Loading {args.dataset} ...")
     rows = load_rows(args.dataset, limit=args.limit, seed=args.seed)
     faqs = build_faq_documents(rows, max_questions=args.questions)

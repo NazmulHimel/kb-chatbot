@@ -11,6 +11,7 @@ never cross a heading: retrieval then finds the answer through any of the phrasi
 
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
@@ -28,6 +29,7 @@ log = structlog.get_logger(__name__)
 _PLACEHOLDER = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
 _SPACES = re.compile(r"[ \t]+")
 _HEADING = re.compile(r"^\s{0,3}#+\s*")
+_WORD = re.compile(r"\w+")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -90,8 +92,9 @@ def build_faq_documents(
     """Group rows by intent; rows missing an intent, question or answer are skipped.
 
     Questions: duplicates (ignoring case, spacing and end punctuation) are merged; the most
-    frequent come first, then the shortest. Answer: the most frequent; ties go to the shortest.
-    The output is sorted by intent and the same for the same rows.
+    frequent come first, then the shortest. Answer: the most frequent; ties go to the most
+    typical one (see :func:`_typical`), then the shortest. The output is sorted by intent and
+    the same for the same rows, in any order.
     """
     if max_questions <= 0:
         raise ValueError("max_questions must be > 0")
@@ -128,7 +131,7 @@ def build_faq_documents(
                 category=_pick(categories[intent]) if categories[intent] else None,
                 title=humanize(intent),
                 questions=tuple(shown[key] for key, _ in ranked[:max_questions]),
-                answer=_pick(answers[intent]),
+                answer=_typical(answers[intent]),
                 rows=counts[intent],
             )
         )
@@ -138,6 +141,31 @@ def build_faq_documents(
 def _pick(counter: Counter[str]) -> str:
     """Most frequent; ties go to the shortest, then alphabetical (independent of row order)."""
     return min(counter.items(), key=lambda item: (-item[1], len(item[0]), item[0]))[0]
+
+
+def _typical(answers: Counter[str]) -> str:
+    """Most frequent answer; ties go to the most typical, then the shortest, then alphabetical.
+
+    In generated datasets every reply is worded differently, so frequency alone ties them all
+    and "shortest" would pick the least helpful outlier. Typical = closest to the centroid of
+    the intent's replies: the words it shares with the others (weighted by how many replies use
+    them), divided by sqrt(its own word count) so long replies don't win by size alone.
+    """
+    words = {answer: frozenset(_WORD.findall(answer.casefold())) for answer in answers}
+    usage: Counter[str] = Counter()
+    for answer, count in answers.items():
+        for word in words[answer]:
+            usage[word] += count
+
+    def typicality(answer: str) -> float:
+        own = words[answer]
+        # Integer sum first: the result must not depend on set iteration order.
+        return sum(usage[w] for w in own) / math.sqrt(len(own)) if own else 0.0
+
+    return min(
+        answers.items(),
+        key=lambda item: (-item[1], -typicality(item[0]), len(item[0]), item[0]),
+    )[0]
 
 
 @dataclass(slots=True)

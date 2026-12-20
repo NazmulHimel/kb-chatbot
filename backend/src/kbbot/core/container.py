@@ -244,10 +244,18 @@ def build_parser(settings: Settings, *, docling_installed: bool | None = None) -
     return ParserRegistry([pdf, docx, HtmlParser(), MarkdownParser(), TextParser(), CsvParser()])
 
 
+def use_hf_home(settings: Settings) -> None:
+    """Point Hugging Face caches (models, datasets) at ``settings.hf_home``.
+
+    The libraries read ``HF_HOME`` when they are first imported, so call this before
+    importing them. An ``HF_HOME`` already set in the environment wins.
+    """
+    os.environ.setdefault("HF_HOME", str(settings.hf_home))
+
+
 async def build_container(settings: Settings) -> Container:
     """Wire concrete adapters from ``settings``. Models load lazily on first use."""
-    # Hugging Face libraries read HF_HOME; keep model downloads where settings say.
-    os.environ.setdefault("HF_HOME", str(settings.hf_home))
+    use_hf_home(settings)
     engine = create_engine(settings.db.app_db_url, echo=settings.db.echo)
     sessions = create_session_factory(engine)
     vector_store = SqliteVecStore(settings.vector.sqlite_path, settings.vector.dim)
