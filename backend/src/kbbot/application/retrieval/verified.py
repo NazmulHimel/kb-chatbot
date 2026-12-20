@@ -2,8 +2,9 @@
 
 The **question** is the indexed text: vector search then compares the user's question with
 it (so the raw cosine is a meaningful "same question?" score for the short-circuit) and BM25
-matches its words. The answer travels in the metadata. The learning loop (Prompt 10) writes
-records with :func:`verified_answer_record`; retrieval reads hits with
+matches its words. The answer is copied into the metadata for inspection only: retrieval
+reads the answer from the app DB. The learning loop (Prompt 10) writes records with
+:func:`verified_answer_record`; retrieval builds results with
 :func:`retrieved_verified_answer`.
 """
 
@@ -14,7 +15,6 @@ from collections.abc import Sequence
 from kbbot.domain.models import (
     KnowledgeKind,
     RetrievedChunk,
-    VectorHit,
     VectorRecord,
     VerifiedAnswer,
     freeze,
@@ -41,17 +41,18 @@ def verified_answer_record(answer: VerifiedAnswer, embedding: Sequence[float]) -
     )
 
 
-def retrieved_verified_answer(hit: VectorHit, *, score: float) -> RetrievedChunk | None:
-    """Turn a verified-answer hit into a result; ``None`` if the record is malformed."""
-    question = str(hit.metadata.get(QUESTION) or hit.text).strip()
-    answer = str(hit.metadata.get(ANSWER) or "").strip()
-    if hit.kind is not KnowledgeKind.VERIFIED_ANSWER or not question or not answer:
-        return None
+def retrieved_verified_answer(answer: VerifiedAnswer, *, score: float) -> RetrievedChunk:
+    """A result built from the app DB row, never from the vector metadata alone.
+
+    Approval and the vector live in two SQLite files, so a failure between the two writes can
+    leave a vector behind for an answer that is pending or rejected. Retrieval therefore
+    looks every hit up and only serves approved answers.
+    """
     return RetrievedChunk(
-        id=hit.id,
-        text=verified_answer_text(question, answer),
+        id=answer.id,
+        text=verified_answer_text(answer.question, answer.answer),
         score=score,
         kind=KnowledgeKind.VERIFIED_ANSWER,
-        title=question,
-        metadata=hit.metadata,
+        title=answer.question,
+        metadata=freeze({QUESTION: answer.question, "approvals": answer.approvals}),
     )

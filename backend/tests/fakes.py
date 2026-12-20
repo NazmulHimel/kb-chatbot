@@ -435,6 +435,12 @@ class InMemoryKnowledgeRepository:
             if a.tenant_id == tenant_id and (status is None or a.status is status)
         ]
 
+    async def get_verified_answers(
+        self, tenant_id: str, answer_ids: Sequence[str]
+    ) -> list[VerifiedAnswer]:
+        found = (self.answers.get(i) for i in dict.fromkeys(answer_ids))
+        return [a for a in found if a is not None and a.tenant_id == tenant_id]
+
     async def save_sql_example(self, example: SQLExample) -> None:
         self.examples[example.id] = example
 

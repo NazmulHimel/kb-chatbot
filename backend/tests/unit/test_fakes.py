@@ -159,6 +159,9 @@ async def test_knowledge_repository_filters_by_status() -> None:
     await repo.save_verified_answer(approved)
     assert await repo.list_verified_answers("t", status=ReviewStatus.APPROVED) == [approved]
     assert len(await repo.list_verified_answers("t")) == 2
+    batch = await repo.get_verified_answers("t", [approved.id, "missing", approved.id])
+    assert batch == [approved]
+    assert await repo.get_verified_answers("other", [approved.id]) == []
 
 
 async def test_shop_database_scripted_results() -> None:

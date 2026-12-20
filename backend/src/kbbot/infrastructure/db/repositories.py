@@ -331,6 +331,18 @@ class SqlKnowledgeRepository:
             rows = await session.scalars(query.order_by(VerifiedAnswerRow.id))
             return [mappers.verified_answer_from_row(r) for r in rows]
 
+    async def get_verified_answers(
+        self, tenant_id: str, answer_ids: Sequence[str]
+    ) -> list[VerifiedAnswer]:
+        if not answer_ids:
+            return []
+        query = select(VerifiedAnswerRow).where(
+            VerifiedAnswerRow.tenant_id == tenant_id, VerifiedAnswerRow.id.in_(set(answer_ids))
+        )
+        async with self._sessions() as session:
+            rows = await session.scalars(query.order_by(VerifiedAnswerRow.id))
+            return [mappers.verified_answer_from_row(r) for r in rows]
+
     async def save_sql_example(self, example: SQLExample) -> None:
         async with self._sessions.begin() as session:
             await session.merge(mappers.sql_example_to_row(example))

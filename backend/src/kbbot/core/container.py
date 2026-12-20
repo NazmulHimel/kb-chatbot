@@ -129,6 +129,7 @@ class Container:
             embedder=self.embedder,
             vectors=self.vector_store,
             documents=self.documents,
+            knowledge=self.knowledge,
             reranker=self.reranker,
             top_k=rag.top_k,
             rerank_top_n=rag.rerank_top_n,

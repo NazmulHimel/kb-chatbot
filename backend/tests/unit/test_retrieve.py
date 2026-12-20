@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Sequence
+from dataclasses import replace
 
 import pytest
 from structlog.testing import CapturedCall, CapturingLogger
@@ -18,6 +19,7 @@ from kbbot.domain.models import (
     Document,
     KnowledgeKind,
     RetrievedChunk,
+    ReviewStatus,
     VectorHit,
     VectorRecord,
     VerifiedAnswer,
@@ -28,6 +30,7 @@ from tests.fakes import (
     FakeEmbedder,
     FakeReranker,
     InMemoryDocumentRepository,
+    InMemoryKnowledgeRepository,
     InMemoryVectorStore,
 )
 
@@ -41,6 +44,7 @@ class Env:
         self.embedder = FakeEmbedder(dimension=256)  # few hash collisions
         self.vectors = InMemoryVectorStore()
         self.documents = InMemoryDocumentRepository()
+        self.knowledge = InMemoryKnowledgeRepository()
 
     def retrieve(self, **kwargs: object) -> Retrieve:
         options: dict[str, object] = {"reranker": NoOpReranker(), **kwargs}
@@ -48,6 +52,7 @@ class Env:
             embedder=self.embedder,
             vectors=self.vectors,
             documents=self.documents,
+            knowledge=self.knowledge,
             **options,  # type: ignore[arg-type]
         )
 
@@ -85,8 +90,23 @@ class Env:
         )
         return chunk
 
-    async def add_verified(self, question: str, answer: str, *, tenant: str = TENANT) -> str:
-        item = VerifiedAnswer(tenant_id=tenant, question=question, answer=answer)
+    async def add_verified(
+        self,
+        question: str,
+        answer: str,
+        *,
+        tenant: str = TENANT,
+        status: ReviewStatus | None = ReviewStatus.APPROVED,
+    ) -> str:
+        """Index an answer; ``status=None`` leaves no app DB row (an orphan vector)."""
+        item = VerifiedAnswer(
+            tenant_id=tenant,
+            question=question,
+            answer=answer,
+            status=status or ReviewStatus.APPROVED,
+        )
+        if status is not None:
+            await self.knowledge.save_verified_answer(item)
         await self.vectors.upsert([verified_answer_record(item, self.embedder.vector(question))])
         return item.id
 
@@ -211,20 +231,31 @@ async def test_vectors_without_a_chunk_row_are_dropped(monkeypatch: pytest.Monke
     assert CapturedCall("warning", ("retrieve.stale_hits_dropped",), {"count": 1}) in logger.calls
 
 
-async def test_malformed_verified_answers_are_dropped() -> None:
+@pytest.mark.parametrize("status", [ReviewStatus.PENDING, ReviewStatus.REJECTED, None])
+async def test_only_approved_verified_answers_are_served(status: ReviewStatus | None) -> None:
+    """Approval and the vector are two writes in two files: a vector can run ahead of the DB."""
     env = Env()
-    await env.vectors.upsert(
-        [
-            VectorRecord(
-                id="va-broken",
-                tenant_id=TENANT,
-                kind=KnowledgeKind.VERIFIED_ANSWER,
-                text="How do I pay?",
-                embedding=tuple(env.embedder.vector("How do I pay?")),
-                metadata=freeze({"question": "How do I pay?"}),  # no answer
-            )
-        ]
-    )
+    await env.add_verified("How do I pay?", "By bKash.", status=status)
+    assert await env.retrieve().execute(TENANT, "How do I pay?") == []
+
+
+async def test_verified_answers_are_read_from_the_app_db_not_the_vector() -> None:
+    env = Env()
+    answer_id = await env.add_verified("How do I pay?", "Old answer.")
+    stored = env.knowledge.answers[answer_id]
+    env.knowledge.answers[answer_id] = replace(stored, answer="Edited by an admin.")
+
+    (first,) = await env.retrieve().execute(TENANT, "How do I pay?")
+    assert first.from_verified
+    assert first.text.endswith("Answer: Edited by an admin.")
+
+
+async def test_a_foreign_verified_answer_is_dropped_even_if_the_store_leaks_it() -> None:
+    env = Env()
+    foreign = await env.add_verified("How do I pay?", "Acme only.", tenant="acme")
+    store = ScriptedStore(vector=[foreign], keyword=[foreign])  # ignores the tenant
+    store.records = env.vectors.records
+    env.vectors = store
     assert await env.retrieve().execute(TENANT, "How do I pay?") == []
 
 
@@ -398,18 +429,8 @@ def test_verified_answer_record_roundtrip() -> None:
     )
     assert record.text == "Can I pay by bKash?"  # the question is what gets searched
     assert record.document_id is None
-    hit = VectorHit(
-        id=record.id, kind=record.kind, score=0.9, text=record.text, metadata=record.metadata
-    )
-    result = retrieved_verified_answer(hit, score=0.9)
-    assert result is not None
+    result = retrieved_verified_answer(item, score=0.9)
+    assert (result.id, result.kind, result.score) == (item.id, KnowledgeKind.VERIFIED_ANSWER, 0.9)
     assert result.text == "Question: Can I pay by bKash?\nAnswer: Yes."
-    assert (
-        retrieved_verified_answer(
-            VectorHit(
-                id="c", kind=KnowledgeKind.CHUNK, score=1, text="x", metadata=record.metadata
-            ),
-            score=1,
-        )
-        is None
-    )
+    assert result.title == "Can I pay by bKash?"
+    assert result.document_id is None

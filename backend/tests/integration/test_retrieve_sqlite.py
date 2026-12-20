@@ -1,11 +1,13 @@
 """Retrieval over the real stores: SQL chunk rows, sqlite-vec KNN and FTS5 BM25."""
 
+from dataclasses import replace
+
 from kbbot.application.ingestion.ingest_document import IngestRequest
 from kbbot.application.retrieval.verified import verified_answer_record
 from kbbot.application.tenants.ensure_tenant import EnsureTenant
 from kbbot.core.config import Settings
 from kbbot.core.container import Container, build_container
-from kbbot.domain.models import KnowledgeKind, Source, SourceType, VerifiedAnswer
+from kbbot.domain.models import KnowledgeKind, ReviewStatus, Source, SourceType, VerifiedAnswer
 from tests.fakes import FakeEmbedder
 
 PAGES = {
@@ -56,12 +58,19 @@ async def test_hybrid_retrieval_over_sqlite(migrated_settings: Settings) -> None
         after = await retrieve.execute("demo", "When do refunds reach my card?")
         assert ids["refunds"] not in {r.document_id for r in after}
 
-        # Verified answers short-circuit through the real vector store too.
+        # Verified answers short-circuit through the real stores too, once approved.
         answer = VerifiedAnswer(
             tenant_id="demo", question="Do you deliver to Sylhet?", answer="Yes, in 3 days."
         )
+        await container.knowledge.save_verified_answer(answer)  # pending
         vector = await container.embedder.embed_query(answer.question)
         await container.vector_store.upsert([verified_answer_record(answer, vector)])
+        pending = await retrieve.execute("demo", "Do you deliver to Sylhet?")
+        assert answer.id not in {r.id for r in pending}
+
+        await container.knowledge.save_verified_answer(
+            replace(answer, status=ReviewStatus.APPROVED)
+        )
         verified = await retrieve.execute("demo", "Do you deliver to Sylhet?")
         assert verified[0].id == answer.id
         assert verified[0].from_verified

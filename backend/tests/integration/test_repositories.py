@@ -262,6 +262,10 @@ async def test_knowledge(sessions: Sessions) -> None:
     assert await repo.list_verified_answers("t1", status=ReviewStatus.PENDING) == []
     assert len(await repo.list_verified_answers("t1")) == 1
     assert await repo.get_verified_answer("t2", answer.id) is None
+    batch = await repo.get_verified_answers("t1", [answer.id, "missing", answer.id])
+    assert [a.id for a in batch] == [answer.id]
+    assert await repo.get_verified_answers("t2", [answer.id]) == []
+    assert await repo.get_verified_answers("t1", []) == []
     assert await repo.get_sql_example("t1", example.id) == example
     assert await repo.get_sql_example("t2", example.id) is None
     assert await repo.list_sql_examples("t1", status=ReviewStatus.PENDING) == [example]

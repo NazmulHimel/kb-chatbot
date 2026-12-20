@@ -172,6 +172,12 @@ class KnowledgeRepository(Protocol):
         """Verified answers, optionally filtered by status."""
         ...
 
+    async def get_verified_answers(
+        self, tenant_id: str, answer_ids: Sequence[str]
+    ) -> list[VerifiedAnswer]:
+        """Verified answers of the tenant by id, any status (unknown ids are skipped)."""
+        ...
+
     async def save_sql_example(self, example: SQLExample) -> None:
         """Insert or update an SQL example."""
         ...

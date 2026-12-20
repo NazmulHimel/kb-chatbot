@@ -96,6 +96,12 @@ Decisions the user made:
   - **API:** `Retrieve.execute(tenant_id, question, *, top_n=None)`. A blank question or `top_n=0` returns `[]` without calling the embedder. `container.retrieve` is wired from `settings.rag`.
   - **Integration test over the real SQLite stores:** BM25-only matches, a deleted document never comes back, and the verified short-circuit works.
   - **Follow-up:** FTS5 does not stem, so "refund" doesn't match "refunds". Consider the `porter` tokenizer wrapper for English in the vector store; it leaves Bangla tokens alone. Not done here.
+  - **Review fix (8.1 check):** verified answers are resolved against the app DB too.
+    - New port method: `KnowledgeRepository.get_verified_answers(tenant, ids)`, one query.
+    - Only **approved** answers are served, and the question and answer text come from the DB row.
+    - Why: approval and the vector are two writes in two files, so a failed write could leave a pending or rejected answer searchable.
+    - 10.2 should still order its writes: approve = save the status, then upsert the vector; reject = delete the vector, then save the status.
+  - **Note for 9.4:** vector search always returns its nearest neighbours, so retrieval is rarely empty for a real tenant. "I don't know" must come from the answer prompt, or from an optional minimum-similarity setting added in 9.4. An empty list cannot be the only trigger.
 
 ## Prompt 8 — Shop DB + Text-to-SQL
 
