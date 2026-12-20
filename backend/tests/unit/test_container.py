@@ -42,6 +42,7 @@ async def test_container_does_not_load_models_at_startup(settings: Settings) -> 
         assert await container.app_db_status() == "outdated"  # temp DB is not migrated
         assert container.sql_validator.row_limit == settings.sql.row_limit
         assert isinstance(container.generate_sql, GenerateSQL)
+        assert container.guardrails.max_chars == settings.chat.max_question_chars
         assert isinstance(container.clock, SystemClock)
         assert container.clock.now().tzinfo is not None
     finally:

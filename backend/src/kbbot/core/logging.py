@@ -1,7 +1,9 @@
 """Structured JSON logging with request context.
 
 Every log line carries ``request_id`` and ``tenant_id`` (bound per request by
-:class:`RequestContextMiddleware`) and the middleware logs each request's latency.
+:class:`RequestContextMiddleware`) and the middleware logs each request's latency. Personal
+data (e-mails, phone and card numbers) is masked in every line, exceptions included, so a
+logged question never stores a customer's contact details.
 """
 
 from __future__ import annotations
@@ -18,9 +20,31 @@ import structlog
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from kbbot.core.pii import mask_pii
+
 REQUEST_ID_HEADER = "x-request-id"
 TENANT_ID_HEADER = "x-tenant-id"
 DEFAULT_TENANT_ID = "demo"
+# Fields written by the logging pipeline itself; everything else may hold user text.
+_UNMASKED_FIELDS = frozenset({"timestamp", "level", "logger", "request_id", "tenant_id"})
+
+
+def mask_pii_processor(_logger: Any, _method: str, event_dict: Any) -> Any:
+    """structlog processor: mask personal data in every field (nested values included)."""
+    for key, value in event_dict.items():
+        if key not in _UNMASKED_FIELDS:
+            event_dict[key] = _masked(value)
+    return event_dict
+
+
+def _masked(value: Any) -> Any:
+    if isinstance(value, str):
+        return mask_pii(value)
+    if isinstance(value, list | tuple):
+        return [_masked(v) for v in value]  # rendered as a JSON list either way
+    if isinstance(value, dict):
+        return {k: _masked(v) for k, v in value.items()}
+    return value
 
 
 def configure_logging(level: str = "INFO", *, json: bool = True) -> None:
@@ -48,6 +72,7 @@ def configure_logging(level: str = "INFO", *, json: bool = True) -> None:
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             structlog.processors.format_exc_info,
+            mask_pii_processor,  # after format_exc_info, so tracebacks are masked too
             renderer,
         ],
     )

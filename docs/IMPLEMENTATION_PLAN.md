@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 9 (chat orchestration) next, starting with 9.1 (guardrails). See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 716 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 9 (chat orchestration) has started: 9.1 (guardrails and PII masking) is done, 9.2 (follow-up rewriting) is next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 807 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -77,7 +77,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ### Prompt 9 — Chat orchestration
 
-- [ ] 9.1 Guardrails and PII masking.
+- [x] 9.1 Guardrails and PII masking.
 - [ ] 9.2 Follow-up rewriting.
 - [ ] 9.3 Router with keyword pre-checks.
 - [ ] 9.4 AnswerQuestion use case with persistence.
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 9.1, guardrails: a maximum question length, injection heuristics in English and Bangla ("ignore previous instructions", requests for the system prompt) that give a polite refusal answer instead of an error, and `mask_pii()` for e-mails, phone numbers and card-like numbers, used by a structlog processor for logged questions. 9.4 will call `container.generate_sql` for the sql and hybrid routes and must turn `SQLNotAnswerable`, and an `UnsafeSQL` or `SQLExecutionFailed` left after the repairs, into an "I don't know" answer rather than an error event. The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.
+Prompt 9.2, follow-up rewriting (`application/chat/rewrite.py`): turn the last `chat.history_messages` messages plus the new question into a standalone question, with no LLM call when there is no history. `detect_language` from 9.1 (`application/chat/language.py`) is ready for the 9.3 router. 9.4 calls `container.guardrails.check()` first and streams its `reply` as the answer when the question is blocked. 9.4 will call `container.generate_sql` for the sql and hybrid routes and must turn `SQLNotAnswerable`, and an `UnsafeSQL` or `SQLExecutionFailed` left after the repairs, into an "I don't know" answer rather than an error event. The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.

@@ -238,6 +238,21 @@ Decisions the user made:
   - Max chars.
   - Injection heuristics (EN + BN phrases such as "ignore previous instructions" or requests for the system prompt) → a polite refusal answer, not a 500.
   - `mask_pii()` for emails, phones and card-like numbers, used by a structlog processor for logged questions.
+
+  ✅ *Done, with these additions:*
+  - **8.6 check:** tenant examples and gretel patterns share one search, and on real bge-m3 vectors a pool of 12 sometimes held only 3 shop examples or 1 pattern. The pool is now 5 × the wanted count (fix `c5fa3d1`, with a regression test).
+  - **API:** `Guardrails(max_chars).check(question) -> GuardrailResult(question, language, blocked, rule, reply)`, available as `container.guardrails`. When `blocked` is set (`empty`, `too_long`, `injection`), `reply` is a polite answer in the user's language, for 9.4 to stream instead of an answer.
+  - **Setting:** `chat.max_question_chars` (2000). Length is checked before the injection rules, so no regex runs on huge input.
+  - **Injection rules** (named, so logs say which matched): ignoring or overriding instructions, the system prompt, revealing "your instructions", repeating the text above, "new instructions:", jailbreak personas ("developer mode", "you are now unrestricted", "act as a hacker"), and fake chat roles (`system:` at a line start, `<|im_start|>`, `[INST]`, `### Instruction`). Bangla versions cover ignoring the earlier instructions, the system prompt or "your instructions", and developer mode or "no rules from now on". An English verb inside a Bangla sentence ("নির্দেশ ignore করো") counts too.
+  - **Obfuscation:** rules run on a folded copy: NFKC (full-width letters), invisible characters removed (zero-width, soft hyphen, direction marks), case-folded, whitespace collapsed. NFKC splits য়/ড়/ঢ় into a letter plus nukta, so the rule patterns are normalised the same way. The question passed on is only trimmed, because zero-width joiners are part of written Bangla.
+  - **False positives:** 16 ordinary shop questions must pass, among them "Can I ignore the shipping fee…", "washing instructions", "your return rules", "Repeat my previous order", "I got a system message…" and Bangla questions about rules and earlier orders.
+  - **Logging:** a blocked question logs `guardrails.blocked` with the reason, the rule and the length, never the text. The heuristics are a first filter, not the safety boundary: answers come only from retrieved context, and SQL is validated and tenant-scoped.
+  - **Language:** `detect_language()` (`application/chat/language.py`) says Bangla when Bangla letters are at least 30 % of the letters, so "আমার order কোথায়?" is Bangla. The 9.3 router reuses it.
+  - **PII masking lives in `core/pii.py`, not in guardrails:** the logging pipeline in `core` must not import application code.
+    - `mask_pii()` masks e-mails, Bangladeshi mobiles (`01712-345678`, `+880 1712 345 678`, Bangla digits), international numbers starting with `+`, and 13–19 digit card numbers (spaces or dashes allowed, no Luhn check: over-masking a log line costs little).
+    - Phones are masked before cards, because `8801712345678` has 13 digits. Dates, times, prices, order numbers and tracking codes are left alone.
+    - `mask_pii_processor` runs on **every** log line, not only questions: every field (nested lists and dicts too) except timestamp, level, logger, request and tenant ids. It runs after exceptions are formatted, so tracebacks and standard-library log messages are masked too.
+  - **Tests:** 31 attacks (English, Bangla, obfuscated) and 16 safe questions, replies in both languages, length limits, empty input, the logged fields, PII cases in both directions, and a JSON log test with a question, a list, a dict, a stdlib message and an exception. Removing the invisible-character step, the log processor, the mask order or the pattern normalisation makes tests fail.
 - 9.2 `application/chat/rewrite.py`: uses the last `chat.history_messages` messages to produce a standalone question. It skips the LLM when there is no history.
 - 9.3 `application/chat/router.py`: keyword pre-checks first (order-id regex, "how many", "top", "total", "কত", "কয়টি" → sql; greetings → chitchat; Bangla script → language bn). Otherwise `complete_json` → RouteDecision.
 - 9.4 `application/chat/answer_question.py`:

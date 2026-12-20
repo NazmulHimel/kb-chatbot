@@ -157,6 +157,7 @@ class ChatSettings(BaseModel):
     """Answer generation."""
 
     history_messages: int = Field(default=6, ge=0)
+    max_question_chars: int = Field(default=2000, gt=0)
     max_answer_tokens: int = Field(default=1024, gt=0)
 
 

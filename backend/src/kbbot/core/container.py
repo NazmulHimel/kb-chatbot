@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from kbbot.application.chat.guardrails import Guardrails
 from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.application.ingestion.delete_document import DeleteDocument
 from kbbot.application.ingestion.faq import ImportFaqDocuments
@@ -127,6 +128,11 @@ class Container:
 
     # Use cases are cheap and stateless: built on access from the current ports, so tests can
     # swap a port (e.g. a fake embedder) after the container is built.
+
+    @property
+    def guardrails(self) -> Guardrails:
+        """Length and prompt-injection checks for chat questions."""
+        return Guardrails(max_chars=self.settings.chat.max_question_chars)
 
     @property
     def ingest_document(self) -> IngestDocument:

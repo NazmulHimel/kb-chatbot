@@ -86,6 +86,7 @@ def test_phase2_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.sql.timezone == "Asia/Dhaka"
     assert str(settings.sql.tz) == "Asia/Dhaka"
     assert settings.chat.history_messages == 6
+    assert settings.chat.max_question_chars == 2000
     assert settings.learning.auto_approve_threshold == 3
     assert settings.jobs.scheduler_enabled is False
     assert settings.rag.rrf_k == 60
