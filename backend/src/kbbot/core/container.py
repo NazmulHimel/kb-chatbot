@@ -13,6 +13,7 @@ from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.application.ingestion.delete_document import DeleteDocument
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
+from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob
@@ -124,6 +125,22 @@ class Container:
         return DeleteDocument(
             documents=self.documents, vectors=self.vector_store, locks=self.document_locks
         )
+
+    @property
+    def submit_upload(self) -> SubmitUpload:
+        """Accept an uploaded file and queue its ingestion."""
+        return SubmitUpload(
+            documents=self.documents,
+            files=self.files,
+            queue=self.job_queue,
+            allowed_extensions=self.settings.ingestion.allowed_extensions,
+            max_bytes=self.settings.ingestion.max_upload_bytes,
+        )
+
+    @property
+    def submit_url(self) -> SubmitUrl:
+        """Accept a URL and queue its ingestion."""
+        return SubmitUrl(documents=self.documents, fetcher=self.fetcher, queue=self.job_queue)
 
     @property
     def ingestion_handlers(self) -> IngestionHandlers:

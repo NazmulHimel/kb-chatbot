@@ -17,6 +17,7 @@ from kbbot.core.errors import (
     LLMOutputInvalid,
     LLMUnavailable,
     NotFound,
+    PayloadTooLarge,
     RateLimited,
     ServiceUnavailable,
     UnsafeSQL,
@@ -29,6 +30,7 @@ PROBLEM_TYPE_BASE = "urn:kbbot:problem:"
 _STATUS_BY_ERROR: dict[type[DomainError], int] = {
     NotFound: 404,
     ValidationFailed: 422,
+    PayloadTooLarge: 413,
     UnsafeSQL: 400,
     LLMUnavailable: 503,
     LLMOutputInvalid: 502,

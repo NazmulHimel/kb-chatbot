@@ -150,6 +150,19 @@ async def test_jobs(sessions: Sessions) -> None:
     assert await repo.get("t2", job.id) is None
 
 
+async def test_chunk_counts_per_document(sessions: Sessions) -> None:
+    repo = SqlDocumentRepository(sessions)
+    document = await _document(repo)
+    chunks = [
+        Chunk(tenant_id="t1", document_id=document.id, text=f"c{i}", position=i) for i in range(3)
+    ]
+    await repo.replace_chunks("t1", document.id, chunks)
+    empty = await _document(repo, tenant_id="t2")
+    assert await repo.chunk_counts("t1") == {document.id: 3}
+    assert await repo.chunk_counts("t2") == {}  # no chunks: left out
+    assert empty.id not in await repo.chunk_counts("t1")
+
+
 async def test_one_document_per_tenant_and_uri(sessions: Sessions) -> None:
     repo = SqlDocumentRepository(sessions)
     first = await _document(repo)

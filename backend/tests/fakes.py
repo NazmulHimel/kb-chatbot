@@ -335,6 +335,13 @@ class InMemoryDocumentRepository:
             if i in self.chunks and self.chunks[i].tenant_id == tenant_id
         ]
 
+    async def chunk_counts(self, tenant_id: str) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for chunk in self.chunks.values():
+            if chunk.tenant_id == tenant_id:
+                counts[chunk.document_id] = counts.get(chunk.document_id, 0) + 1
+        return counts
+
 
 class InMemoryIngestionJobRepository:
     def __init__(self) -> None:

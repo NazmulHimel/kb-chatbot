@@ -29,6 +29,12 @@ class ValidationFailed(DomainError):  # noqa: N818
     code = "validation-failed"
 
 
+class PayloadTooLarge(ValidationFailed):
+    """An upload or download is bigger than the configured limit."""
+
+    code = "payload-too-large"
+
+
 class UnsafeSQL(DomainError):  # noqa: N818
     """Generated SQL failed the safety validator."""
 

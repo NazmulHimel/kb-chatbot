@@ -23,7 +23,7 @@ from collections.abc import Awaitable, Callable
 import httpx
 
 from kbbot import __version__
-from kbbot.core.errors import FetchFailed, NotFound, ValidationFailed
+from kbbot.core.errors import FetchFailed, NotFound, PayloadTooLarge, ValidationFailed
 from kbbot.domain.models import FetchedResource
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
@@ -170,7 +170,7 @@ class HttpxWebFetcher:
         return addresses[0]
 
     async def _read_limited(self, response: httpx.Response, url: httpx.URL) -> bytes:
-        too_large = ValidationFailed(f"{url} is larger than the limit of {self._max_bytes:,} bytes")
+        too_large = PayloadTooLarge(f"{url} is larger than the limit of {self._max_bytes:,} bytes")
         declared = response.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > self._max_bytes:
             raise too_large

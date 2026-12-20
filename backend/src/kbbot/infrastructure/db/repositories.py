@@ -174,6 +174,15 @@ class SqlDocumentRepository:
             by_id = {r.id: mappers.chunk_from_row(r) for r in rows}
         return [by_id[i] for i in chunk_ids if i in by_id]
 
+    async def chunk_counts(self, tenant_id: str) -> dict[str, int]:
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(ChunkRow.document_id, func.count())
+                .where(ChunkRow.tenant_id == tenant_id)
+                .group_by(ChunkRow.document_id)
+            )
+            return {document_id: int(count) for document_id, count in rows}
+
 
 class SqlIngestionJobRepository:
     """Ingestion jobs table."""

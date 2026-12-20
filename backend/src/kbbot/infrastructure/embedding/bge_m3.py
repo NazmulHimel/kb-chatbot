@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 import structlog
 
-from kbbot.core.errors import ValidationFailed
+from kbbot.core.errors import ServiceUnavailable, ValidationFailed
 from kbbot.infrastructure.embedding.device import DeviceSetting, resolve_device
 
 log = structlog.get_logger(__name__)
@@ -31,8 +31,9 @@ def _load_sentence_transformer(model_name: str, device: str, cache_dir: str) -> 
     try:
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:  # pragma: no cover - depends on the optional "ml" extra
-        raise RuntimeError(
-            'sentence-transformers is not installed. Run: pip install -e ".[ml]"'
+        raise ServiceUnavailable(
+            "The local models are not installed (sentence-transformers is missing). "
+            "Run: .\\tasks.ps1 install-ml"
         ) from exc
     model: EncoderModel = SentenceTransformer(model_name, device=device, cache_folder=cache_dir)
     return model

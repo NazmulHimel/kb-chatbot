@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 import structlog
 
+from kbbot.core.errors import ServiceUnavailable
 from kbbot.domain.models import RetrievedChunk
 from kbbot.infrastructure.embedding.device import DeviceSetting, resolve_device
 
@@ -31,8 +32,9 @@ def _load_cross_encoder(model_name: str, device: str, cache_dir: str) -> CrossEn
     try:
         from sentence_transformers import CrossEncoder
     except ImportError as exc:  # pragma: no cover - depends on the optional "ml" extra
-        raise RuntimeError(
-            'sentence-transformers is not installed. Run: pip install -e ".[ml]"'
+        raise ServiceUnavailable(
+            "The local models are not installed (sentence-transformers is missing). "
+            "Run: .\\tasks.ps1 install-ml"
         ) from exc
     model: CrossEncoderModel = CrossEncoder(model_name, device=device, cache_folder=cache_dir)
     return model

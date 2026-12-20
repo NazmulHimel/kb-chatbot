@@ -88,6 +88,10 @@ class DocumentRepository(Protocol):
         """Chunks by id (unknown ids are skipped)."""
         ...
 
+    async def chunk_counts(self, tenant_id: str) -> dict[str, int]:
+        """Number of chunks per document id (documents without chunks are left out)."""
+        ...
+
 
 class IngestionJobRepository(Protocol):
     """Background ingestion jobs."""
