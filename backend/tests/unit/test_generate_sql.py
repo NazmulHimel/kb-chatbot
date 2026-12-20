@@ -393,3 +393,14 @@ async def test_settings_are_checked(world: World) -> None:
         world.generate(FakeLLM(), schema_top_k=0)
     with pytest.raises(ValueError, match="max_retries"):
         world.generate(FakeLLM(), max_retries=-1)
+
+
+async def test_many_close_patterns_do_not_push_out_the_tenant_examples(world: World) -> None:
+    # Both origins share one search; the pool must be deep enough for each to fill its slots.
+    for i in range(13):
+        await world.add_pattern(i, f"How many orders were delivered {i}?", "SELECT 1 FROM sales")
+    await world.add_example("Count of orders", "SELECT COUNT(*) FROM orders")
+    llm = FakeLLM([answer("SELECT 1")])
+    result = await world.generate(llm).execute(TENANT, "How many orders were delivered?")
+    assert [e.sql for e in result.context.examples] == ["SELECT COUNT(*) FROM orders"]
+    assert len(result.context.patterns) == 2

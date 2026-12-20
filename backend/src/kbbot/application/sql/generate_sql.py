@@ -62,6 +62,7 @@ from kbbot.prompts import render_prompt
 
 log = structlog.get_logger(__name__)
 
+EXAMPLE_POOL_FACTOR = 5
 NOT_ANSWERABLE = "The shop data cannot answer this question."
 
 
@@ -203,7 +204,9 @@ class GenerateSQL:
     ) -> SQLContext:
         """The tables, examples and patterns to show for ``question``."""
         query_vec = await self._embedder.embed_query(question)
-        example_k = 2 * (self._example_top_k + self._pattern_top_k)  # room for dropped hits
+        # Tenant examples and gretel patterns share one search: a deep pool lets each origin
+        # fill its slots, and leaves room for unapproved or stale hits that get dropped.
+        example_k = EXAMPLE_POOL_FACTOR * (self._example_top_k + self._pattern_top_k)
         schema_hits, example_hits = await asyncio.gather(
             self._vectors.search_vector(
                 query_vec, tenant_id, [KnowledgeKind.SCHEMA], self._schema_top_k

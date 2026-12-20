@@ -226,6 +226,7 @@ Decisions the user made:
   - **Repair:** a validator refusal (`UnsafeSQL`) or a database error (`SQLExecutionFailed`) sends the model its own SQL and the error (`sql_repair.v1`), never the rewritten SQL with `tenant_id`. A timeout asks for a faster query. After `sql.max_retries` (2) repairs the last error is raised. The model runs at temperature 0.
   - **New settings:** `sql.schema_top_k`, `sql.example_top_k`, `sql.pattern_top_k`.
   - **Tests:** unit tests with fakes cover the context rules (found and joined tables, stale and unindexed schema, approved-only examples with their stored SQL, patterns, caps, other tenants), every repair path and every refusal. The integration test runs on a seeded two-tenant shop: a real SQLite error ("no such column") drives the repair, and each tenant gets its own count. With the approval filter, the catalog check, the join expansion or the retry bound broken, tests fail.
+  - **Fix from the 8.6 check:** tenant examples and gretel patterns share one search. With real bge-m3 vectors (20 shop examples, 50 patterns) a pool of 12 sometimes held only 3 shop examples or 1 pattern, and more patterns or learned examples (Prompt 10) would push one origin out entirely. The pool is now 5 × (`example_top_k` + `pattern_top_k`), 30 by default.
 - Tests:
   - Validator: blocks DELETE/UPDATE/DROP, multiple statements, unknown tables and PRAGMA; the tenant filter is present in joins and subqueries; LIMIT is clamped.
   - Retry path with `FakeLLM`.
