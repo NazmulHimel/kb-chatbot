@@ -13,10 +13,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kbbot.core.errors import (
     DomainError,
+    FetchFailed,
     LLMOutputInvalid,
     LLMUnavailable,
     NotFound,
     RateLimited,
+    ServiceUnavailable,
     UnsafeSQL,
     ValidationFailed,
 )
@@ -31,6 +33,8 @@ _STATUS_BY_ERROR: dict[type[DomainError], int] = {
     LLMUnavailable: 503,
     LLMOutputInvalid: 502,
     RateLimited: 429,
+    FetchFailed: 502,
+    ServiceUnavailable: 503,
 }
 
 log = structlog.get_logger(__name__)

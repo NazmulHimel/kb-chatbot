@@ -73,7 +73,8 @@ class DocumentRow(TimestampMixin, Base):
     __tablename__ = "documents"
     __table_args__ = (
         Index("ix_documents_tenant_source", "tenant_id", "source_id"),
-        Index("ix_documents_tenant_uri", "tenant_id", "uri"),
+        # One document per uri and tenant: re-ingesting a uri updates that document.
+        Index("uq_documents_tenant_uri", "tenant_id", "uri", unique=True),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)

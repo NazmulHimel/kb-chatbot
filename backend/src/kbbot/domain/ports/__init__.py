@@ -13,10 +13,12 @@ from kbbot.domain.ports.repositories import (
 from kbbot.domain.ports.services import (
     ChunkerPort,
     ClockPort,
+    FileStorePort,
     JobHandler,
     JobQueuePort,
     ParserPort,
     ShopDatabasePort,
+    WebFetcherPort,
 )
 from kbbot.domain.ports.vector_store import VectorStorePort
 
@@ -27,6 +29,7 @@ __all__ = [
     "DocumentRepository",
     "EmbedderPort",
     "FeedbackRepository",
+    "FileStorePort",
     "IngestionJobRepository",
     "JobHandler",
     "JobQueuePort",
@@ -38,4 +41,5 @@ __all__ = [
     "StructuredT",
     "TenantRepository",
     "VectorStorePort",
+    "WebFetcherPort",
 ]

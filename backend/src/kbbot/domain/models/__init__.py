@@ -5,7 +5,7 @@ from kbbot.domain.models.conversation import Citation, Conversation, Message, Ro
 from kbbot.domain.models.document import Chunk, Document, RetrievedChunk
 from kbbot.domain.models.learning import Feedback, Rating, SQLExample, VerifiedAnswer
 from kbbot.domain.models.llm import LLMMessage, LLMResult, LLMRole, TokenUsage
-from kbbot.domain.models.parsing import ParsedDocument, TextChunk
+from kbbot.domain.models.parsing import FetchedResource, ParsedDocument, TextChunk
 from kbbot.domain.models.routing import Language, Route, RouteDecision
 from kbbot.domain.models.source import (
     IngestionJob,
@@ -26,6 +26,7 @@ __all__ = [
     "Conversation",
     "Document",
     "Feedback",
+    "FetchedResource",
     "IngestionJob",
     "JobCounts",
     "JobStatus",

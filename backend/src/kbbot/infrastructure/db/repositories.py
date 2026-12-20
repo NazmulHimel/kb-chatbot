@@ -17,6 +17,7 @@ from kbbot.domain.models import (
     Document,
     Feedback,
     IngestionJob,
+    JobStatus,
     Message,
     Rating,
     ReviewStatus,
@@ -192,6 +193,26 @@ class SqlIngestionJobRepository:
                 )
             )
             return mappers.job_from_row(row) if row else None
+
+    async def list_recent(self, tenant_id: str, *, limit: int = 50) -> list[IngestionJob]:
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(IngestionJobRow)
+                .where(IngestionJobRow.tenant_id == tenant_id)
+                .order_by(IngestionJobRow.created_at.desc(), IngestionJobRow.id.desc())
+                .limit(limit)
+            )
+            return [mappers.job_from_row(r) for r in rows]
+
+    async def list_unfinished(self) -> list[IngestionJob]:
+        unfinished = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(IngestionJobRow)
+                .where(IngestionJobRow.status.in_(unfinished))
+                .order_by(IngestionJobRow.created_at, IngestionJobRow.id)
+            )
+            return [mappers.job_from_row(r) for r in rows]
 
 
 class SqlConversationRepository:

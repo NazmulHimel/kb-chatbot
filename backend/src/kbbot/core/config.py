@@ -112,6 +112,8 @@ class IngestionSettings(BaseModel):
     )
     url_timeout: float = Field(default=20.0, gt=0)
     url_max_bytes: int = Field(default=5_000_000, gt=0)
+    # Allow URLs on private/loopback networks (an intranet wiki). Off: protects against SSRF.
+    url_allow_private: bool = False
     # Use docling for PDF/DOCX when the "ml" extra is installed (falls back to pypdf/python-docx).
     use_docling: bool = True
 

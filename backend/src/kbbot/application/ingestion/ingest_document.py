@@ -9,6 +9,10 @@ next run repairs (docs/adr/0005-ingestion-consistency.md):
    if this fails, the new vectors are deleted again and the old state is untouched;
 3. delete the document's other vectors (the old chunks, and leftovers of any earlier failed
    cleanup). If this fails the ingest still succeeds; the next ingest removes them.
+
+Ingests of the same ``(tenant, uri)`` run one at a time (a shared :class:`KeyedLock`), so two
+jobs for one new file cannot both create a document. The unique index on
+``documents(tenant_id, uri)`` backs this up across processes.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from typing import Any
 
 import structlog
 
+from kbbot.core.concurrency import KeyedLock
 from kbbot.core.errors import ValidationFailed
 from kbbot.core.logging import log_step
 from kbbot.domain.ids import new_id
@@ -81,6 +86,11 @@ def content_hash(title: str, markdown: str) -> str:
     return hashlib.sha256(f"{title}\n\n{markdown}".encode()).hexdigest()
 
 
+def document_key(tenant_id: str, uri: str) -> tuple[str, str, str]:
+    """Lock key for work on one document (ingest and delete share it)."""
+    return ("document", tenant_id, uri)
+
+
 class IngestDocument:
     """Parse → hash → (skip if unchanged) → chunk → embed → index, for one document."""
 
@@ -93,6 +103,7 @@ class IngestDocument:
         vectors: VectorStorePort,
         documents: DocumentRepository,
         embed_batch_size: int = 16,
+        locks: KeyedLock | None = None,
     ) -> None:
         if embed_batch_size <= 0:
             raise ValidationFailed("embed_batch_size must be > 0")
@@ -102,9 +113,14 @@ class IngestDocument:
         self._vectors = vectors
         self._documents = documents
         self._batch = embed_batch_size
+        self._locks = KeyedLock() if locks is None else locks
 
     async def execute(self, request: IngestRequest) -> IngestResult:
         """Ingest ``request``; unchanged content (same hash) is skipped unless ``force``."""
+        async with self._locks(document_key(request.tenant_id, request.uri)):
+            return await self._execute(request)
+
+    async def _execute(self, request: IngestRequest) -> IngestResult:
         parsed = await self._parser.parse(request.data, request.filename, request.content_type)
         title = (request.title or "").strip() or parsed.title
         digest = content_hash(title, parsed.markdown)

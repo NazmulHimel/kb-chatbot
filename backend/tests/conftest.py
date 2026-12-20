@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from kbbot.core.config import DatabaseSettings, Settings, VectorSettings
+from kbbot.core.config import DatabaseSettings, IngestionSettings, Settings, VectorSettings
 from kbbot.main import create_app
 from tests.helpers import migrate
 
@@ -23,6 +23,7 @@ def settings(tmp_path: Path) -> Settings:
             shop_db_path=tmp_path / "shop.db",
         ),
         vector=VectorSettings(sqlite_path=tmp_path / "vectors.db"),
+        ingestion=IngestionSettings(upload_dir=tmp_path / "uploads"),
         hf_home=tmp_path / "hf-cache",
     )
 

@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -147,6 +148,48 @@ async def test_jobs(sessions: Sessions) -> None:
     assert loaded.status is JobStatus.SUCCEEDED
     assert loaded.counts.chunks_written == 4
     assert await repo.get("t2", job.id) is None
+
+
+async def test_one_document_per_tenant_and_uri(sessions: Sessions) -> None:
+    repo = SqlDocumentRepository(sessions)
+    first = await _document(repo)
+    duplicate = Document(
+        tenant_id="t1",
+        source_id=first.source_id,
+        title="FAQ again",
+        uri=first.uri,
+        content_hash="other",
+    )
+    with pytest.raises(Exception, match="UNIQUE"):
+        await repo.save_document(duplicate)
+    other_tenant = await _document(repo, tenant_id="t2")  # same uri, other tenant: fine
+    assert other_tenant.uri == first.uri
+
+
+async def test_list_recent_and_unfinished_jobs(sessions: Sessions) -> None:
+    repo = SqlIngestionJobRepository(sessions)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    jobs = [
+        IngestionJob(
+            tenant_id="t1",
+            kind="ingest_url",
+            status=status,
+            created_at=base + timedelta(minutes=i),
+        )
+        for i, status in enumerate(
+            [JobStatus.SUCCEEDED, JobStatus.RUNNING, JobStatus.FAILED, JobStatus.QUEUED]
+        )
+    ]
+    foreign = IngestionJob(tenant_id="t2", kind="ingest_url", created_at=base)
+    for job in [*jobs, foreign]:
+        await repo.save(job)
+
+    recent = await repo.list_recent("t1", limit=3)
+    assert [j.id for j in recent] == [jobs[3].id, jobs[2].id, jobs[1].id]  # newest first
+    assert [j.id for j in await repo.list_recent("t2")] == [foreign.id]
+
+    unfinished = await repo.list_unfinished()  # every tenant, oldest first
+    assert [j.id for j in unfinished] == [foreign.id, jobs[1].id, jobs[3].id]
 
 
 async def test_conversations_messages_and_feedback(sessions: Sessions) -> None:

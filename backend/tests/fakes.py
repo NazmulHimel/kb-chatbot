@@ -10,11 +10,13 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from kbbot.core.errors import NotFound, ValidationFailed
 from kbbot.domain.models import (
     Chunk,
     Conversation,
     Document,
     Feedback,
+    FetchedResource,
     IngestionJob,
     JobStatus,
     KnowledgeKind,
@@ -44,6 +46,7 @@ from kbbot.domain.ports import (
     DocumentRepository,
     EmbedderPort,
     FeedbackRepository,
+    FileStorePort,
     IngestionJobRepository,
     JobHandler,
     JobQueuePort,
@@ -55,6 +58,7 @@ from kbbot.domain.ports import (
     StructuredT,
     TenantRepository,
     VectorStorePort,
+    WebFetcherPort,
 )
 
 # Keep Bangla vowel signs inside words (plain \w splits "ফেরত" into "ফ" and "রত").
@@ -343,6 +347,15 @@ class InMemoryIngestionJobRepository:
         job = self.items.get(job_id)
         return job if job and job.tenant_id == tenant_id else None
 
+    async def list_recent(self, tenant_id: str, *, limit: int = 50) -> list[IngestionJob]:
+        found = [j for j in self.items.values() if j.tenant_id == tenant_id]
+        found.sort(key=lambda j: (j.created_at, j.id), reverse=True)
+        return found[:limit]
+
+    async def list_unfinished(self) -> list[IngestionJob]:
+        found = [j for j in self.items.values() if not j.finished]
+        return sorted(found, key=lambda j: (j.created_at, j.id))
+
 
 class InMemoryConversationRepository:
     def __init__(self) -> None:
@@ -516,6 +529,49 @@ class InMemoryJobQueue:
         return job if job and job.tenant_id == tenant_id else None
 
 
+class FakeWebFetcher:
+    """Serves scripted pages (or raises scripted errors) by URL and records fetched URLs."""
+
+    def __init__(self, pages: Mapping[str, FetchedResource | Exception] | None = None) -> None:
+        self.pages: dict[str, FetchedResource | Exception] = dict(pages or {})
+        self.fetched: list[str] = []
+
+    def page(self, url: str, body: str, content_type: str = "text/html; charset=utf-8") -> None:
+        self.pages[url] = FetchedResource(
+            url=url, final_url=url, content=body.encode(), content_type=content_type
+        )
+
+    async def check(self, url: str) -> str:
+        if not url.startswith(("http://", "https://")):
+            raise ValidationFailed("Only http and https URLs can be ingested")
+        return url
+
+    async def fetch(self, url: str) -> FetchedResource:
+        self.fetched.append(url)
+        page = self.pages.get(url)
+        if page is None:
+            raise NotFound(f"Page not found (HTTP 404): {url}")
+        if isinstance(page, Exception):
+            raise page
+        return page
+
+
+class InMemoryFileStore:
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+
+    async def save(self, key: str, data: bytes) -> None:
+        self.files[key] = data
+
+    async def read(self, key: str) -> bytes:
+        if key not in self.files:
+            raise NotFound("The uploaded file is no longer stored; upload it again")
+        return self.files[key]
+
+    async def delete(self, key: str) -> None:
+        self.files.pop(key, None)
+
+
 class FixedClock:
     """A clock that only moves when told to."""
 
@@ -546,3 +602,5 @@ if __debug__:
     _chunker: ChunkerPort = FakeChunker()
     _queue: JobQueuePort = InMemoryJobQueue()
     _clock: ClockPort = FixedClock()
+    _fetcher: WebFetcherPort = FakeWebFetcher()
+    _files: FileStorePort = InMemoryFileStore()

@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker) and 6.3 (ingest/delete use cases) done; 6.4 (job queue) next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 210 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases) and 6.4 (job queue, URL fetcher) done; 6.5 (API routes) next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 304 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -57,7 +57,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 - [x] 6.1 Parsers (PDF/DOCX/HTML/Markdown/TXT/CSV, docling when installed) + registry.
 - [x] 6.2 Structure-aware English/Bangla chunker.
 - [x] 6.3 Ingest/delete document use cases + ADR 0005 (ingestion consistency).
-- [ ] 6.4 In-process async job queue + URL fetcher with SSRF guard.
+- [x] 6.4 In-process async job queue + URL fetcher with SSRF guard.
 - [ ] 6.5 Sources/documents/jobs API routes.
 - [ ] 6.6 Hugging Face dataset loader for tenant `demo`.
 
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 6.4 (in-process async job queue + URL fetcher with SSRF guard), then the rest of Prompt 6 in order.
+Prompt 6.5 (sources/documents/jobs API routes), then the rest of Prompt 6 in order.

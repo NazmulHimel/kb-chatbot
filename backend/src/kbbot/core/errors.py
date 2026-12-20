@@ -47,6 +47,18 @@ class RateLimited(DomainError):  # noqa: N818
     code = "rate-limited"
 
 
+class ServiceUnavailable(DomainError):  # noqa: N818
+    """The server cannot take the request right now (e.g. it is shutting down)."""
+
+    code = "service-unavailable"
+
+
+class FetchFailed(DomainError):  # noqa: N818
+    """A web page could not be downloaded (network error or an HTTP error status)."""
+
+    code = "fetch-failed"
+
+
 class LLMOutputInvalid(DomainError):  # noqa: N818
     """The model kept returning output that does not match the requested schema."""
 

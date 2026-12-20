@@ -24,7 +24,7 @@ async def test_memory_database_keeps_default_journal() -> None:
 
 
 def test_head_revision_reads_versions_folder(tmp_path: Path) -> None:
-    assert head_revision(ALEMBIC_DIR) == "0001"
+    assert head_revision(ALEMBIC_DIR) == "0002"
     assert head_revision(tmp_path) is None
 
 
@@ -36,5 +36,5 @@ async def test_current_revision_of_unmigrated_database(tmp_path: Path) -> None:
 
 async def test_current_revision_of_migrated_database(db_path: Path) -> None:
     engine = create_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
-    assert await current_revision(engine) == "0001"
+    assert await current_revision(engine) == head_revision(ALEMBIC_DIR)
     await engine.dispose()

@@ -31,6 +31,12 @@ async def seed_demo_tenant(container: Container) -> None:
     await EnsureTenant(container.tenants).execute(DEFAULT_TENANT_ID, "Demo shop")
 
 
+async def recover_interrupted_jobs(container: Container) -> None:
+    """Jobs never survive a restart: fail the ones the last process left unfinished."""
+    if await container.app_db_status() == "ok":
+        await container.recover_jobs()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI app. Pass ``settings`` in tests; otherwise ``.env`` is used."""
     settings = settings or get_settings()
@@ -42,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.container = container
         try:
             await seed_demo_tenant(container)
+            await recover_interrupted_jobs(container)
             log.info("app.started", env=settings.app.env, llm_provider=settings.llm.provider)
             yield
         finally:

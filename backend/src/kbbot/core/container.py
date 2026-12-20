@@ -3,27 +3,33 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
-from typing import Literal
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.application.ingestion.delete_document import DeleteDocument
+from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
+from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
+from kbbot.domain.models import IngestionJob
 from kbbot.domain.ports import (
     ChunkerPort,
     ConversationRepository,
     DocumentRepository,
     EmbedderPort,
     FeedbackRepository,
+    FileStorePort,
     IngestionJobRepository,
     KnowledgeRepository,
     LLMPort,
     ParserPort,
     RerankerPort,
     TenantRepository,
+    WebFetcherPort,
 )
 from kbbot.infrastructure.db.engine import create_engine, create_session_factory, ping
 from kbbot.infrastructure.db.migrations import current_revision, head_revision
@@ -36,6 +42,8 @@ from kbbot.infrastructure.db.repositories import (
     SqlTenantRepository,
 )
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
+from kbbot.infrastructure.http.fetcher import HttpxWebFetcher
+from kbbot.infrastructure.jobs.asyncio_queue import AsyncioJobQueue
 from kbbot.infrastructure.llm.fallback import FallbackLLM
 from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
 from kbbot.infrastructure.parsing.csv_parser import CsvParser
@@ -48,6 +56,7 @@ from kbbot.infrastructure.parsing.pdf_parser import PypdfParser
 from kbbot.infrastructure.parsing.registry import ParserRegistry
 from kbbot.infrastructure.parsing.text_parser import TextParser
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
+from kbbot.infrastructure.storage.local_files import LocalFileStore
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
 
 ALEMBIC_DIR = BACKEND_DIR / "alembic"
@@ -73,7 +82,12 @@ class Container:
     reranker: RerankerPort
     parser: ParserPort
     chunker: ChunkerPort
+    files: FileStorePort
+    fetcher: WebFetcherPort
+    job_queue: AsyncioJobQueue
     migration_head: str | None = None
+    # One lock table for every ingest/delete use case, so work on a document is serialised.
+    document_locks: KeyedLock = field(default_factory=KeyedLock)
 
     async def app_db_ok(self) -> bool:
         """Health probe for the application database."""
@@ -101,15 +115,48 @@ class Container:
             vectors=self.vector_store,
             documents=self.documents,
             embed_batch_size=self.settings.embedding.batch_size,
+            locks=self.document_locks,
         )
 
     @property
     def delete_document(self) -> DeleteDocument:
         """Delete a document with its chunks and vectors."""
-        return DeleteDocument(documents=self.documents, vectors=self.vector_store)
+        return DeleteDocument(
+            documents=self.documents, vectors=self.vector_store, locks=self.document_locks
+        )
+
+    @property
+    def ingestion_handlers(self) -> IngestionHandlers:
+        """Background handlers for uploads and URLs."""
+        return IngestionHandlers(
+            ingest=lambda: self.ingest_document,
+            delete=lambda: self.delete_document,
+            documents=self.documents,
+            files=self.files,
+            fetcher=self.fetcher,
+        )
+
+    def register_job_handlers(self) -> None:
+        """Register the ingestion handlers; each job uses the ports wired at that moment."""
+        for kind in self.ingestion_handlers.as_mapping():
+
+            async def run(
+                job: IngestionJob, payload: Mapping[str, Any], *, kind: str = kind
+            ) -> IngestionJob:
+                return await self.ingestion_handlers.as_mapping()[kind](job, payload)
+
+            self.job_queue.register(kind, run)
+
+    async def recover_jobs(self) -> None:
+        """Fail jobs a previous process left unfinished and release their sources."""
+        interrupted = await self.job_queue.recover()
+        await self.ingestion_handlers.release_sources(interrupted)
 
     async def aclose(self) -> None:
-        """Release resources held by the singletons."""
+        """Release resources held by the singletons; running jobs are cancelled first."""
+        await self.job_queue.aclose()
+        if isinstance(self.fetcher, HttpxWebFetcher):
+            await self.fetcher.aclose()
         await self.vector_store.close()
         await self.app_db_engine.dispose()
 
@@ -173,13 +220,15 @@ async def build_container(settings: Settings) -> Container:
     sessions = create_session_factory(engine)
     vector_store = SqliteVecStore(settings.vector.sqlite_path, settings.vector.dim)
     await vector_store.initialize()
-    return Container(
+    jobs = SqlIngestionJobRepository(sessions)
+    ingestion = settings.ingestion
+    container = Container(
         settings=settings,
         app_db_engine=engine,
         vector_store=vector_store,
         tenants=SqlTenantRepository(sessions),
         documents=SqlDocumentRepository(sessions),
-        jobs=SqlIngestionJobRepository(sessions),
+        jobs=jobs,
         conversations=SqlConversationRepository(sessions),
         feedback=SqlFeedbackRepository(sessions),
         knowledge=SqlKnowledgeRepository(sessions),
@@ -197,5 +246,14 @@ async def build_container(settings: Settings) -> Container:
         chunker=StructureAwareChunker(
             chunk_size=settings.rag.chunk_size, chunk_overlap=settings.rag.chunk_overlap
         ),
+        files=LocalFileStore(ingestion.upload_dir),
+        fetcher=HttpxWebFetcher(
+            timeout=ingestion.url_timeout,
+            max_bytes=ingestion.url_max_bytes,
+            allow_private=ingestion.url_allow_private,
+        ),
+        job_queue=AsyncioJobQueue(jobs, max_concurrency=settings.jobs.max_concurrency),
         migration_head=head_revision(ALEMBIC_DIR),
     )
+    container.register_job_handlers()
+    return container

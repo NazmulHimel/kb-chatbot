@@ -100,6 +100,14 @@ class IngestionJobRepository(Protocol):
         """Return a job or None."""
         ...
 
+    async def list_recent(self, tenant_id: str, *, limit: int = 50) -> list[IngestionJob]:
+        """The tenant's newest jobs first."""
+        ...
+
+    async def list_unfinished(self) -> list[IngestionJob]:
+        """Queued or running jobs of every tenant (to fail them after a restart)."""
+        ...
+
 
 class ConversationRepository(Protocol):
     """Conversations and messages."""

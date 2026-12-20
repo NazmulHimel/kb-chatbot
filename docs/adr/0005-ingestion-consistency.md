@@ -40,6 +40,16 @@ could leave deleted content answerable from orphaned vectors.
 Unchanged content is detected with `sha256(title + markdown)`, because the title is part of
 every chunk. `force=True` re-ingests anyway, for example after changing chunking settings.
 
+**One document per `(tenant_id, uri)`.** The background job queue runs ingests in parallel,
+and two jobs for the same new file (a double upload, or a resync during an upload) would
+otherwise both see "no document yet" and create two.
+
+- All ingest and delete use cases share one in-process `KeyedLock`, keyed by tenant and uri,
+  so work on one document runs one at a time. Different documents still run in parallel.
+- Migration 0002 makes `documents(tenant_id, uri)` unique. If a second process breaks the
+  rule anyway (for example a script running next to the server), the losing ingest fails in
+  step 2, and its vectors are discarded like any other step-2 failure.
+
 ## Consequences
 
 - No two-phase commit or outbox table is needed, and every failure is repaired by the next
@@ -50,8 +60,11 @@ every chunk. `force=True` re-ingests anyway, for example after changing chunking
   - If step 2 fails for a *brand-new* document and the rollback in step 2 also fails, its
     vectors remain under a document id that was never stored. Retrieval (Prompt 7) must drop
     hits whose document no longer exists.
-  - Two concurrent ingests of the same URI race: the last writer wins, and each one's cleanup
-    keeps only its own chunk ids. The job queue (Prompt 6.4) runs one job per document at a
-    time.
+  - The lock only covers one process. Running several API workers against the same SQLite
+    files is not supported: the unique index still prevents duplicate documents, but parallel
+    ingests then fail instead of waiting.
+  - Jobs live in process memory. A restart loses queued and running jobs; at startup they are
+    marked failed ("interrupted by a server restart") and their sources are set to `failed`,
+    so users can submit them again.
 - Moving to PostgreSQL + pgvector (ADR 0002) puts both writes in one database. Steps 1–3 can
   then become one transaction behind the same ports.

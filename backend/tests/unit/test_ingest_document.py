@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Sequence
 from typing import Any
 
@@ -11,7 +12,9 @@ from kbbot.application.ingestion.ingest_document import (
     IngestResult,
     IngestStatus,
     content_hash,
+    document_key,
 )
+from kbbot.core.concurrency import KeyedLock
 from kbbot.core.errors import NotFound, ValidationFailed
 from kbbot.domain.models import Chunk, Document, KnowledgeKind
 from kbbot.infrastructure.parsing.markdown_parser import MarkdownParser
@@ -44,10 +47,12 @@ class Harness:
         documents: InMemoryDocumentRepository | None = None,
         vectors: InMemoryVectorStore | None = None,
         batch: int = 16,
+        locks: KeyedLock | None = None,
+        embedder: FakeEmbedder | None = None,
     ) -> None:
         self.documents = documents or InMemoryDocumentRepository()
         self.vectors = vectors or InMemoryVectorStore()
-        self.embedder = FakeEmbedder()
+        self.embedder = embedder or FakeEmbedder()
         self.use_case = IngestDocument(
             parser=ParserRegistry([MarkdownParser()]),
             chunker=StructureAwareChunker(chunk_size=200, chunk_overlap=20),
@@ -55,6 +60,7 @@ class Harness:
             vectors=self.vectors,
             documents=self.documents,
             embed_batch_size=batch,
+            locks=locks,
         )
 
     async def ingest(
@@ -203,6 +209,35 @@ async def test_failed_cleanup_keeps_ingest_and_next_ingest_heals() -> None:
     store.fail_cleanup = False
     await h.ingest(POLICY.replace("7 days", "12 days"))
     assert h.vector_ids() == h.chunk_ids()  # all leftovers removed, only current chunks
+
+
+class YieldingEmbedder(FakeEmbedder):
+    """Gives other tasks a turn while "embedding", like the real model running in a thread."""
+
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        await asyncio.sleep(0.01)
+        return await super().embed_documents(texts)
+
+
+async def test_concurrent_ingests_of_one_new_uri_create_one_document() -> None:
+    h = Harness(embedder=YieldingEmbedder())
+    await asyncio.gather(h.ingest(), h.ingest(POLICY.replace("7 days", "9 days")))
+    assert len(h.documents.documents) == 1
+    assert h.vector_ids() == h.chunk_ids()  # no vectors of a lost duplicate
+
+
+async def test_use_cases_sharing_locks_serialise_ingest_and_delete() -> None:
+    locks = KeyedLock()
+    h = Harness(locks=locks)
+    first = await h.ingest()
+    delete = DeleteDocument(documents=h.documents, vectors=h.vectors, locks=locks)
+    async with locks(document_key("t1", first.document.uri)):  # an ingest is running
+        pending = asyncio.create_task(delete.execute("t1", first.document.id))
+        await asyncio.sleep(0.01)
+        assert not pending.done()
+        assert h.vector_ids()  # nothing deleted while the document is locked
+    await pending
+    assert not h.vector_ids()
 
 
 async def test_same_uri_in_two_tenants_are_separate_documents() -> None:

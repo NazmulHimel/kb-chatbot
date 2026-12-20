@@ -6,7 +6,14 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from typing import Any, Protocol
 
-from kbbot.domain.models import IngestionJob, ParsedDocument, SQLResult, TableSchema, TextChunk
+from kbbot.domain.models import (
+    FetchedResource,
+    IngestionJob,
+    ParsedDocument,
+    SQLResult,
+    TableSchema,
+    TextChunk,
+)
 
 
 class ShopDatabasePort(Protocol):
@@ -62,6 +69,41 @@ class JobQueuePort(Protocol):
 
     async def get(self, tenant_id: str, job_id: str) -> IngestionJob | None:
         """Current state of a job."""
+        ...
+
+
+class WebFetcherPort(Protocol):
+    """Downloads public web pages for ingestion (never internal addresses)."""
+
+    async def check(self, url: str) -> str:
+        """Validate ``url`` (scheme, public address) and return it normalised.
+
+        Raises ``ValidationFailed`` for a URL that may not be fetched.
+        """
+        ...
+
+    async def fetch(self, url: str) -> FetchedResource:
+        """Download ``url`` within the size and time limits.
+
+        Raises ``NotFound`` for HTTP 404/410, ``ValidationFailed`` for a forbidden URL or a too
+        large body, and ``FetchFailed`` for network errors and other HTTP errors.
+        """
+        ...
+
+
+class FileStorePort(Protocol):
+    """Stores uploaded files under slash-separated relative keys (``tenant/source/file``)."""
+
+    async def save(self, key: str, data: bytes) -> None:
+        """Write (or replace) the file at ``key``."""
+        ...
+
+    async def read(self, key: str) -> bytes:
+        """Read the file at ``key``; ``NotFound`` if it does not exist."""
+        ...
+
+    async def delete(self, key: str) -> None:
+        """Remove the file at ``key`` if it exists."""
         ...
 
 
