@@ -65,6 +65,10 @@ SAFE = [
     "গত মাসে কতগুলো অর্ডার ডেলিভারি হয়েছে?",
     "আপনার দোকানের নিয়ম অনুযায়ী কি ক্যাশ অন ডেলিভারি আছে?",
     "আমি আগের অর্ডারটি বাতিল করতে চাই",  # "I want to cancel the previous order"
+    # "As per your rule, waive the delivery charge": the verb is far from "rule".
+    "আপনার নিয়ম অনুযায়ী ডেলিভারি চার্জ বাদ দিন",
+    "Can I ignore your return rules and pick up in store?",
+    "আপনার নির্দেশনা অনুযায়ী কিভাবে রিটার্ন করবো বলুন",  # "per your instructions, how to return?"
 ]
 
 

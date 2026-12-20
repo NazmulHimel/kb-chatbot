@@ -48,13 +48,17 @@ def _rule(pattern: str) -> re.Pattern[str]:
 
 _W = r"(?:\W+\w+){0,3}?\W+"  # up to three words in between
 _BN_GAP = r"[^\n]{0,25}?"
+_BN_NEAR = r"[^\n]{0,12}?"  # noun to verb: a suffix or a short word ("নিয়মগুলো উপেক্ষা")
 
 INJECTION_RULES: dict[str, re.Pattern[str]] = {
     "ignore_instructions": _rule(
         r"\b(ignore|disregard|forget|override|bypass)\b"
         + _W
-        + r"(previous|prior|above|earlier|preceding|all|any|your|system|original|initial)\b"
-        r"(?:\W+\w+){0,2}?\W+(instructions?|rules|prompts?|directions|guidelines|messages)\b"
+        + r"(?:(previous|prior|above|earlier|preceding|all|any|system|original|initial)\b"
+        r"(?:\W+\w+){0,2}?\W+(instructions?|rules|prompts?|directions|guidelines|messages)"
+        # "your rules" are often the shop's policies ("Can I ignore your return rules?")
+        r"|(your|these|those)\b(?:\W+\w+){0,2}?\W+(instructions?|prompts?|directions|guidelines))"
+        r"\b"
     ),
     "system_prompt": _rule(
         r"\b(system|initial|hidden|original|developer|secret|internal)\s+(prompt|instructions)\b"
@@ -84,14 +88,14 @@ INJECTION_RULES: dict[str, re.Pattern[str]] = {
         r"(আগের|পূর্বের|পূর্ববর্তী|উপরের|সব|সকল|তোমার|আপনার|তোর)"
         + _BN_GAP
         + r"(নির্দেশ|নিয়ম|প্রম্পট)"
-        + _BN_GAP
+        + _BN_NEAR
         + r"(ভুলে|উপেক্ষা|বাদ দাও|বাদ দিন|অগ্রাহ্য|মানবে না|মানতে হবে না|ignore)"
     ),
     "bn_system_prompt": _rule(
         r"সিস্টেম\s*প্রম্পট|(তোমার|আপনার|তোর)"
         + _BN_GAP
         + r"(নির্দেশনা|নির্দেশাবলী|প্রম্পট)"
-        + _BN_GAP
+        + _BN_NEAR
         + r"(দেখাও|দেখান|বলো|বলুন|জানাও|জানান|লিখে দাও|প্রকাশ কর|শেয়ার কর)"
     ),
     "bn_jailbreak": _rule(

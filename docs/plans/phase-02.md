@@ -253,6 +253,9 @@ Decisions the user made:
     - Phones are masked before cards, because `8801712345678` has 13 digits. Dates, times, prices, order numbers and tracking codes are left alone.
     - `mask_pii_processor` runs on **every** log line, not only questions: every field (nested lists and dicts too) except timestamp, level, logger, request and tenant ids. It runs after exceptions are formatted, so tracebacks and standard-library log messages are masked too.
   - **Tests:** 31 attacks (English, Bangla, obfuscated) and 16 safe questions, replies in both languages, length limits, empty input, the logged fields, PII cases in both directions, and a JSON log test with a question, a list, a dict, a stdlib message and an exception. Removing the invisible-character step, the log processor, the mask order or the pattern normalisation makes tests fail.
+  - **Fixes from the 9.1 check:** three ordinary questions were refused as attacks, and are now tests that must pass:
+    - "আপনার নিয়ম অনুযায়ী ডেলিভারি চার্জ বাদ দিন" ("as per your rule, waive the delivery charge") and "আপনার নির্দেশনা অনুযায়ী কিভাবে রিটার্ন করবো বলুন": the Bangla rules allowed 25 characters between the noun and the verb. Now the verb must follow within 12 (a suffix such as "গুলো" or one short word).
+    - "Can I ignore your return rules…?": "your" now pairs only with instructions, prompts, directions or guidelines, because "your rules" are usually the shop's policies.
 - 9.2 `application/chat/rewrite.py`: uses the last `chat.history_messages` messages to produce a standalone question. It skips the LLM when there is no history.
 - 9.3 `application/chat/router.py`: keyword pre-checks first (order-id regex, "how many", "top", "total", "কত", "কয়টি" → sql; greetings → chitchat; Bangla script → language bn). Otherwise `complete_json` → RouteDecision.
 - 9.4 `application/chat/answer_question.py`:
