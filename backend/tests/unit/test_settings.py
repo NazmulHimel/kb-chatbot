@@ -81,6 +81,8 @@ def test_phase2_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.sql.row_limit == 200
     assert settings.sql.timeout_s == 5.0
     assert settings.sql.max_retries == 2
+    assert settings.sql.timezone == "Asia/Dhaka"
+    assert str(settings.sql.tz) == "Asia/Dhaka"
     assert settings.chat.history_messages == 6
     assert settings.learning.auto_approve_threshold == 3
     assert settings.jobs.scheduler_enabled is False

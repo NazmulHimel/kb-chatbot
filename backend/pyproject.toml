@@ -21,7 +21,10 @@ dependencies = [
   # openai 3.x moved to the httpx2 fork, which respx cannot mock; stay on the httpx line.
   "openai>=2.0,<3",
   "sqlite-vec>=0.1.6",
-  "sqlglot>=25.30",
+  # The SQL validator walks sqlglot's syntax tree, which changes between major versions.
+  "sqlglot>=30.0,<31",
+  # Time-zone database for zoneinfo (sql.timezone); Windows has none of its own.
+  "tzdata>=2024.1; sys_platform == 'win32'",
   "jinja2>=3.1",
   "python-multipart>=0.0.17",
   # Document parsing (light defaults; docling is used instead when the "ml" extra is installed)

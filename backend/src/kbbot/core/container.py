@@ -23,6 +23,7 @@ from kbbot.application.sql.schema_catalog import (
     IndexSchema,
     SchemaCatalog,
 )
+from kbbot.application.sql.validator import SQLValidator
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob
@@ -188,6 +189,11 @@ class Container:
     def import_faq_documents(self) -> ImportFaqDocuments:
         """Ingest FAQ documents built from a dataset (scripts/load_hf_datasets.py)."""
         return ImportFaqDocuments(documents=self.documents, ingest=lambda: self.ingest_document)
+
+    @property
+    def sql_validator(self) -> SQLValidator:
+        """Checks model-written SQL and scopes it to one tenant (row cap = adapter's)."""
+        return SQLValidator(row_limit=self.settings.sql.row_limit, timezone=self.settings.sql.tz)
 
     @property
     def import_sql_examples(self) -> ImportSqlExamples:

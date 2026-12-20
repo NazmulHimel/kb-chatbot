@@ -7,17 +7,22 @@ from datetime import datetime
 from typing import Any
 
 from kbbot.domain.ids import new_id
-from kbbot.domain.models.common import require, utcnow
+from kbbot.domain.models.common import Metadata, freeze, require, utcnow
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SQLQuery:
-    """A generated SQL statement and whether it passed the safety validator."""
+    """A generated SQL statement and whether it passed the safety validator.
+
+    After validation ``sql`` is the statement to execute and ``params`` its bound values
+    (the tenant and the shop's current time).
+    """
 
     sql: str
     tables: tuple[str, ...] = ()
     validated: bool = False
     reasoning: str | None = None
+    params: Metadata = field(default_factory=freeze)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

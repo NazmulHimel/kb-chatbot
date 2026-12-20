@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API) and 8.4 (SQL examples loader). Prompt 6 is complete except the real dataset load, which needs the ml and data extras. 8.5 (SQL validator) next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 564 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader) and 8.5 (SQL validator). Prompt 6 is complete except the real dataset load, which needs the ml and data extras. 8.6 (SQL generation) next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 694 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -72,7 +72,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 - [x] 8.2 Read-only SQLite shop adapter with timeout.
 - [x] 8.3 Schema catalog, annotations migration, table cards, admin schema API.
 - [x] 8.4 SQL examples loader (gretelai + 20 hand-written).
-- [ ] 8.5 sqlglot validator with tenant injection and LIMIT.
+- [x] 8.5 sqlglot validator with tenant injection and LIMIT.
 - [ ] 8.6 GenerateSQL use case with repair retries.
 
 ### Prompt 9 — Chat orchestration
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 8.5, the SQL validator (sqlglot, sqlite dialect): exactly one read-only statement, only catalogued tables, each table reference wrapped in a tenant-filtered subquery with a bound `:tenant_id`, and `LIMIT` capped at `sql.row_limit`. Then 8.6 (SQL generation with repair retries). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.
+Prompt 8.6, SQL generation: schema search plus example search (checking `origin=tenant` examples against the app DB, approved only, through a new `get_sql_examples` port method; `origin=gretel` shown as foreign-schema patterns), the `sql_generate.v1` prompt with today's shop date, `complete_json`, then `container.sql_validator` and `shop.execute_readonly`, with at most `sql.max_retries` repair rounds (`sql_repair.v1`). It needs a `ClockPort` adapter. Schema hits must also be checked against `SchemaCatalog.tables()`. The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.

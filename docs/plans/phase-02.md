@@ -188,6 +188,22 @@ Decisions the user made:
   - **Tenant injection:** every table reference becomes `(SELECT * FROM t WHERE tenant_id = :tenant_id) AS t`. This is correct for joins, outer joins, subqueries and CTEs, and the tenant value is a bound parameter.
   - Enforces `LIMIT ≤ sql.row_limit`.
   - Returns `SQLQuery(validated=True)`; a violation raises `UnsafeSQL`.
+  - ✅ *Done, with these additions:*
+    - **API:** `SQLValidator(row_limit, timezone).validate(sql, *, tenant_id, tables, now)`, available as `container.sql_validator`. `SQLQuery` gained `params`: the executed SQL carries its bound `tenant_id` and `now`, ready for `shop.execute_readonly(q.sql, params=q.params)`.
+    - **Refused anywhere in the tree:** writes, DDL, `PRAGMA`, `ATTACH`, transactions and statements sqlglot cannot parse (`REPLACE`, `VACUUM`). Also refused:
+      - schema-qualified names (`main.orders`) and table functions (`pragma_table_info`, `json_each`);
+      - CTE names that repeat a table name, so any name is either a CTE or a real, wrapped table;
+      - `load_extension`, `readfile` and similar functions;
+      - parameters in the model's SQL. This includes `$name`, which sqlglot reads as a column although SQLite binds it.
+    - **Shop time (from the 8.4 check):**
+      - `'now'` in SQLite's date functions and `CURRENT_DATE`/`CURRENT_TIMESTAMP`/`CURRENT_TIME` become `:now`, the shop's local time from the new `sql.timezone` setting (default `Asia/Dhaka`; `tzdata` is a Windows dependency). `'localtime'` and `'utc'` modifiers are dropped.
+      - Example: at 20:30 UTC on 30 November, "this month" already means December.
+    - **Row cap:** an outer `LIMIT` of at most `row_limit` is kept. A missing, `-1`, `0`, fractional, computed or larger limit becomes `row_limit + 1`, so the adapter (which returns `row_limit` rows) can still report `truncated`. Inner limits are left alone.
+    - **Dependencies:** sqlglot is pinned to `>=30,<31`. The validator walks its syntax tree, which changes between major versions (30 split `Query` from `Expression`).
+    - **Tests:**
+      - Unit tests cover every refusal, scoping, time and limit case.
+      - The isolation test runs each query, including the 20 hand-written examples, for each tenant on a two-tenant shop. Each result must equal the same query on a shop holding only that tenant; the seed makes each tenant's data independent of the others.
+      - With the wrapping turned off, 55 of these 59 tests fail.
 - 8.6 `application/sql/generate_sql.py`:
   1. Schema search + example search.
   2. Prompt `prompts/sql_generate.v1.md.jinja` with DDL, notes, examples, today's date (`ClockPort`) and the dialect.

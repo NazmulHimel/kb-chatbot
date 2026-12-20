@@ -38,6 +38,7 @@ async def test_container_does_not_load_models_at_startup(settings: Settings) -> 
         assert await container.app_db_ok()
         assert container.migration_head is not None
         assert await container.app_db_status() == "outdated"  # temp DB is not migrated
+        assert container.sql_validator.row_limit == settings.sql.row_limit
     finally:
         await container.aclose()
 

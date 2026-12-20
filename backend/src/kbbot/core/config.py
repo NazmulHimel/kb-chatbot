@@ -10,6 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -129,6 +130,22 @@ class SQLSettings(BaseModel):
     row_limit: int = Field(default=200, gt=0)
     timeout_s: float = Field(default=5.0, gt=0)
     max_retries: int = Field(default=2, ge=0)
+    # The shop's local time zone: its timestamps are local, and "today" in a question means
+    # the shop's today. SQLite's own 'now' is UTC, so the validator binds this time instead.
+    timezone: str = "Asia/Dhaka"
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone {value!r} (use an IANA name)") from exc
+        return value
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
 
 
 class ChatSettings(BaseModel):
