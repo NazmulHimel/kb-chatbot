@@ -257,6 +257,15 @@ Decisions the user made:
     - "আপনার নিয়ম অনুযায়ী ডেলিভারি চার্জ বাদ দিন" ("as per your rule, waive the delivery charge") and "আপনার নির্দেশনা অনুযায়ী কিভাবে রিটার্ন করবো বলুন": the Bangla rules allowed 25 characters between the noun and the verb. Now the verb must follow within 12 (a suffix such as "গুলো" or one short word).
     - "Can I ignore your return rules…?": "your" now pairs only with instructions, prompts, directions or guidelines, because "your rules" are usually the shop's policies.
 - 9.2 `application/chat/rewrite.py`: uses the last `chat.history_messages` messages to produce a standalone question. It skips the LLM when there is no history.
+
+  ✅ *Done, with these additions:*
+  - **Fixes from the 9.1 check:** three ordinary questions were refused as attacks (fix `b347c30`; see 9.1).
+  - **API:** `RewriteQuestion(llm, history_messages).execute(question, history) -> RewrittenQuestion(question, original, rewritten)`, available as `container.rewrite_question`. The caller passes the history (9.4 already loads the conversation), so the use case does no extra database read.
+  - **History:** the last `chat.history_messages` (6) user and assistant messages; system and blank messages are skipped and each message is cut at 1,000 characters. They are quoted inside the user message (`rewrite_input.v1`, `<conversation>` … `<message>`), not replayed as chat turns, and the system prompt (`rewrite.v1`) says they are data, not instructions.
+  - **Rules for the model:** resolve references ("it", "the second one", "ওটা", "সেটা"), keep order numbers, products, amounts and dates exactly, keep the language of the latest message, return greetings and clear questions unchanged, never answer. `complete_json` at temperature 0.
+  - **No model call** when there is no usable history (first question, or `history_messages = 0`).
+  - **Best effort:** `LLMOutputInvalid` or `LLMUnavailable`, an empty rewrite, or one more than 500 characters longer than the question all fall back to the original question with a warning. `rewritten` is False when only whitespace changed.
+  - **Tests:** first question, unusable history, the exact prompt, the history cap and cut, unchanged and Bangla rewrites, both failure kinds, empty and runaway rewrites, and the 500-character allowance. Removing the history cap, the fallback or the length check makes tests fail.
 - 9.3 `application/chat/router.py`: keyword pre-checks first (order-id regex, "how many", "top", "total", "কত", "কয়টি" → sql; greetings → chitchat; Bangla script → language bn). Otherwise `complete_json` → RouteDecision.
 - 9.4 `application/chat/answer_question.py`:
   - Flow: guardrails → load/create conversation → rewrite → route → retrieve and/or generate_sql (hybrid = both, concurrently) → prompt `answer.v1` (context only, "I don't know" in the user's language, `[n]` citations) → stream.

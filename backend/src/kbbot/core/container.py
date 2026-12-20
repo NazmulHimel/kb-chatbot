@@ -10,6 +10,7 @@ from typing import Any, Literal
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kbbot.application.chat.guardrails import Guardrails
+from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.application.ingestion.delete_document import DeleteDocument
 from kbbot.application.ingestion.faq import ImportFaqDocuments
@@ -133,6 +134,11 @@ class Container:
     def guardrails(self) -> Guardrails:
         """Length and prompt-injection checks for chat questions."""
         return Guardrails(max_chars=self.settings.chat.max_question_chars)
+
+    @property
+    def rewrite_question(self) -> RewriteQuestion:
+        """Make a follow-up question standalone from the recent conversation."""
+        return RewriteQuestion(llm=self.llm, history_messages=self.settings.chat.history_messages)
 
     @property
     def ingest_document(self) -> IngestDocument:

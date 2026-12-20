@@ -2,6 +2,7 @@ import sys
 
 import pytest
 
+from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.sql.generate_sql import GenerateSQL
 from kbbot.core.config import LLMSettings, RagSettings, Settings
 from kbbot.core.container import build_container, build_llm, build_reranker
@@ -43,6 +44,7 @@ async def test_container_does_not_load_models_at_startup(settings: Settings) -> 
         assert container.sql_validator.row_limit == settings.sql.row_limit
         assert isinstance(container.generate_sql, GenerateSQL)
         assert container.guardrails.max_chars == settings.chat.max_question_chars
+        assert isinstance(container.rewrite_question, RewriteQuestion)
         assert isinstance(container.clock, SystemClock)
         assert container.clock.now().tzinfo is not None
     finally:

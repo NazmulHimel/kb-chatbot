@@ -1,0 +1,11 @@
+Conversation so far:
+<conversation>
+{% for message in history %}
+{{ message.speaker }}: {{ message.text }}
+{% endfor %}
+</conversation>
+
+Latest message:
+<message>
+{{ question }}
+</message>
