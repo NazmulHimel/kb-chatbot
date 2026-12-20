@@ -31,3 +31,23 @@ an optional extra, so the first install stays small. Models download to `data/hf
 .\tasks.ps1 test-slow      # runs the @slow tests that load the real models
 .\tasks.ps1 install-data   # pip install -e ".[dev,data]" (Hugging Face datasets, Faker)
 ```
+
+### Demo knowledge base
+
+With both extras installed and the database migrated, load the Bitext customer-support
+dataset as one FAQ document per intent for the `demo` tenant. Running it again skips
+unchanged documents:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000   # --help for options
+```
+
+Add your own knowledge through the API (tenant from the `X-Tenant-ID` header, default `demo`).
+Ingestion runs in the background; poll the returned job:
+
+```powershell
+curl.exe -F "file=@returns.pdf" http://127.0.0.1:8000/api/v1/sources/upload
+curl.exe -H "Content-Type: application/json" -d '{\"url\": \"https://example.com/help\"}' http://127.0.0.1:8000/api/v1/sources/url
+curl.exe http://127.0.0.1:8000/api/v1/jobs/<job id>
+curl.exe http://127.0.0.1:8000/api/v1/documents
+```

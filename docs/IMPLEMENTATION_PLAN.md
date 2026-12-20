@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher) and 6.5 (API routes) done; 6.6 (Hugging Face loader) next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 347 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) done: Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 7 (retrieval) next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 361 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -59,7 +59,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 - [x] 6.3 Ingest/delete document use cases + ADR 0005 (ingestion consistency).
 - [x] 6.4 In-process async job queue + URL fetcher with SSRF guard.
 - [x] 6.5 Sources/documents/jobs API routes.
-- [ ] 6.6 Hugging Face dataset loader for tenant `demo`.
+- [x] 6.6 Hugging Face dataset loader for tenant `demo`.
 
 ### Prompt 7 — Retrieval
 
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 6.6 (Hugging Face dataset loader for tenant `demo`), which completes Prompt 6.
+Prompt 7.1 (reciprocal rank fusion), then 7.2 (the Retrieve use case). Before that, optionally: `.\tasks.ps1 install-ml`, `.\tasks.ps1 install-data`, then `scripts\load_hf_datasets.py --limit 2000`.

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.application.ingestion.delete_document import DeleteDocument
+from kbbot.application.ingestion.faq import ImportFaqDocuments
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
@@ -150,6 +151,11 @@ class Container:
             queue=self.job_queue,
             locks=self.document_locks,
         )
+
+    @property
+    def import_faq_documents(self) -> ImportFaqDocuments:
+        """Ingest FAQ documents built from a dataset (scripts/load_hf_datasets.py)."""
+        return ImportFaqDocuments(documents=self.documents, ingest=lambda: self.ingest_document)
 
     @property
     def ingestion_handlers(self) -> IngestionHandlers:

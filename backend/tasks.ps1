@@ -45,13 +45,13 @@ switch ($Task) {
     }
     "lint" {
         Assert-Venv
-        Invoke-Checked $Python @("-m", "ruff", "check", "src", "tests")
-        Invoke-Checked $Python @("-m", "ruff", "format", "--check", "src", "tests")
+        Invoke-Checked $Python @("-m", "ruff", "check", "src", "tests", "scripts")
+        Invoke-Checked $Python @("-m", "ruff", "format", "--check", "src", "tests", "scripts")
     }
     "format" {
         Assert-Venv
-        Invoke-Checked $Python @("-m", "ruff", "check", "--fix", "src", "tests")
-        Invoke-Checked $Python @("-m", "ruff", "format", "src", "tests")
+        Invoke-Checked $Python @("-m", "ruff", "check", "--fix", "src", "tests", "scripts")
+        Invoke-Checked $Python @("-m", "ruff", "format", "src", "tests", "scripts")
     }
     "typecheck" {
         Assert-Venv
