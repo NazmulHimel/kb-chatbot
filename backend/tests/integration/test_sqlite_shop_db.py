@@ -12,7 +12,12 @@ from kbbot.core.container import build_container
 from kbbot.core.error_handlers import status_for
 from kbbot.core.errors import ServiceUnavailable, SQLExecutionFailed
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
-from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase, column_notes
+from kbbot.infrastructure.shop.sqlite_shop_db import (
+    MAX_SQL_BYTES,
+    MAX_VALUE_BYTES,
+    SqliteShopDatabase,
+    column_notes,
+)
 
 TENANTS = {"demo": Volumes(customers=40, products=30, orders=200), "acme": Volumes(5, 5, 12)}
 DEMO = {"tenant_id": "demo"}
@@ -140,6 +145,36 @@ async def test_results_are_capped_at_the_row_limit(shop_path: Path) -> None:
 
 async def test_blobs_are_summarised(shop: SqliteShopDatabase) -> None:
     assert (await shop.execute_readonly("SELECT x'0102ff'")).rows == (("<3 bytes>",),)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT length(zeroblob(300000000))",
+        "SELECT length(printf('%.*c', 99999, 'x') || printf('%.*c', 99999, 'x'))",
+        "SELECT length(randomblob(200000))",
+        "SELECT group_concat(name || printf('%.*c', 5000, 'x')) FROM customers",
+    ],
+)
+async def test_huge_values_are_refused_before_they_are_allocated(
+    shop: SqliteShopDatabase, sql: str
+) -> None:
+    """One step can allocate hundreds of MB before the deadline is checked: cap value size."""
+    error = await failure(shop, sql, timeout_s=0.2)
+    assert "too big" in error.detail
+    assert not error.timed_out
+
+
+async def test_values_and_sql_up_to_the_limits_still_work(shop: SqliteShopDatabase) -> None:
+    result = await shop.execute_readonly(f"SELECT length(zeroblob({MAX_VALUE_BYTES}))")
+    assert result.rows == ((MAX_VALUE_BYTES,),)
+    long_sql = "SELECT 1" + " " * (MAX_SQL_BYTES - 20)
+    assert (await shop.execute_readonly(long_sql)).rows == ((1,),)
+    error = await failure(shop, "SELECT 1" + " " * MAX_SQL_BYTES)
+    assert "too large" in error.detail
+    # Oversized printf widths give NULL instead of allocating.
+    capped = await shop.execute_readonly("SELECT printf('%.*c', 200000000, 'x')")
+    assert capped.rows == ((None,),)
 
 
 async def test_concurrent_queries_use_their_own_connections(shop: SqliteShopDatabase) -> None:

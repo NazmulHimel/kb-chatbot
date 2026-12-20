@@ -8,6 +8,9 @@ it may be hostile:
   create or write another file), ``PRAGMA`` and every write are refused by SQLite itself.
 * A progress handler stops the query once ``timeout_s`` has passed, also while rows are
   fetched.
+* SQLite limits cap each string or blob value (and the SQL text) at 100 KB: a single step
+  such as ``zeroblob(300000000)`` would otherwise allocate hundreds of MB before the
+  deadline is ever checked.
 * At most ``row_limit`` rows are returned; one more is read to set ``truncated``.
 
 Each call opens its own connection in a worker thread (cheap for SQLite, and connections are
@@ -37,6 +40,13 @@ _ALLOWED_ACTIONS = frozenset(
     {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
 )
 _DENIED_FUNCTIONS = frozenset({"load_extension"})
+MAX_VALUE_BYTES = 100_000
+MAX_SQL_BYTES = 100_000
+_LIMITS = {
+    sqlite3.SQLITE_LIMIT_LENGTH: MAX_VALUE_BYTES,
+    sqlite3.SQLITE_LIMIT_SQL_LENGTH: MAX_SQL_BYTES,
+    sqlite3.SQLITE_LIMIT_ATTACHED: 0,
+}
 _MISSING = (
     "The shop database is missing. Run: .\\.venv\\Scripts\\python.exe scripts\\seed_shop_db.py"
 )
@@ -133,6 +143,8 @@ class SqliteShopDatabase:
             return 1 if timed_out else 0  # non-zero interrupts the statement
 
         try:
+            for limit, value in _LIMITS.items():
+                connection.setlimit(limit, value)
             connection.set_authorizer(_authorize)
             connection.set_progress_handler(past_deadline, self._steps)
             try:
