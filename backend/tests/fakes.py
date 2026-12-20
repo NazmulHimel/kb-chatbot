@@ -472,12 +472,16 @@ class FakeShopDatabase:
         self.tables = list(tables)
         self.results = list(results)
         self.executed: list[str] = []
+        self.params: list[dict[str, Any]] = []
 
     async def get_schema(self) -> list[TableSchema]:
         return list(self.tables)
 
-    async def execute_readonly(self, sql: str, *, timeout_s: float = 5.0) -> SQLResult:
+    async def execute_readonly(
+        self, sql: str, *, params: Mapping[str, Any] | None = None, timeout_s: float = 5.0
+    ) -> SQLResult:
         self.executed.append(sql)
+        self.params.append(dict(params or {}))
         if not self.results:
             return SQLResult(columns=(), rows=())
         result = self.results.pop(0)

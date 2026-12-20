@@ -41,6 +41,27 @@ class UnsafeSQL(DomainError):  # noqa: N818
     code = "unsafe-sql"
 
 
+class SQLExecutionFailed(DomainError):  # noqa: N818
+    """A validated query failed or timed out on the shop database.
+
+    ``message`` is safe to show to users. ``detail`` is the database's own error text: for
+    logs and for the Text-to-SQL repair prompt, never for the HTTP response.
+    """
+
+    code = "sql-execution-failed"
+
+    def __init__(
+        self,
+        message: str = "The data query could not be run.",
+        *,
+        detail: str = "",
+        timed_out: bool = False,
+    ) -> None:
+        super().__init__(message)
+        self.detail = detail
+        self.timed_out = timed_out
+
+
 class LLMUnavailable(DomainError):  # noqa: N818
     """The language model provider cannot be reached or keeps failing."""
 

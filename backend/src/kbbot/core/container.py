@@ -31,6 +31,7 @@ from kbbot.domain.ports import (
     LLMPort,
     ParserPort,
     RerankerPort,
+    ShopDatabasePort,
     TenantRepository,
     WebFetcherPort,
 )
@@ -59,6 +60,7 @@ from kbbot.infrastructure.parsing.pdf_parser import PypdfParser
 from kbbot.infrastructure.parsing.registry import ParserRegistry
 from kbbot.infrastructure.parsing.text_parser import TextParser
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
+from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 from kbbot.infrastructure.storage.local_files import LocalFileStore
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
 
@@ -88,6 +90,7 @@ class Container:
     files: FileStorePort
     fetcher: WebFetcherPort
     job_queue: AsyncioJobQueue
+    shop: ShopDatabasePort
     migration_head: str | None = None
     # One lock table for every ingest/delete use case, so work on a document is serialised.
     document_locks: KeyedLock = field(default_factory=KeyedLock)
@@ -310,6 +313,7 @@ async def build_container(settings: Settings) -> Container:
             allow_private=ingestion.url_allow_private,
         ),
         job_queue=AsyncioJobQueue(jobs, max_concurrency=settings.jobs.max_concurrency),
+        shop=SqliteShopDatabase(settings.db.shop_db_path, row_limit=settings.sql.row_limit),
         migration_head=head_revision(ALEMBIC_DIR),
     )
     container.register_job_handlers()

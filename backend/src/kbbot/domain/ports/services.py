@@ -23,8 +23,14 @@ class ShopDatabasePort(Protocol):
         """Describe every table the bot may query."""
         ...
 
-    async def execute_readonly(self, sql: str, *, timeout_s: float = 5.0) -> SQLResult:
-        """Run a validated SELECT on a read-only connection."""
+    async def execute_readonly(
+        self, sql: str, *, params: Mapping[str, Any] | None = None, timeout_s: float = 5.0
+    ) -> SQLResult:
+        """Run a validated SELECT on a read-only connection.
+
+        ``params`` binds named placeholders (``:tenant_id``). Failures and timeouts raise
+        ``SQLExecutionFailed``; a missing database raises ``ServiceUnavailable``.
+        """
         ...
 
 

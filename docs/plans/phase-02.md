@@ -130,6 +130,20 @@ Decisions the user made:
   - Runs in `to_thread` and fetches `row_limit + 1` rows to set `truncated`.
   - `get_schema` reads `sqlite_master` and `pragma_table_info`.
   - A raw DB error becomes a domain `SQLExecutionFailed` (generic message to users, details only in logs).
+
+  ✅ *Done, with these additions:*
+  - **Authorizer:** an SQLite authorizer allows only `SELECT`, `READ`, `FUNCTION` and `RECURSIVE`, and denies `load_extension`. A test without it showed that `ATTACH` runs fine on a `mode=ro` + `query_only` connection and can create a file. Now `ATTACH`, `PRAGMA` and all writes are refused by SQLite itself, as a second line behind the 8.5 validator.
+  - **Port change:** `ShopDatabasePort.execute_readonly(sql, *, params=None, timeout_s=5.0)`. `params` binds `:tenant_id` from 8.5. `FakeShopDatabase` records the params.
+  - **`SQLExecutionFailed`** (422):
+    - `message` is generic ("could not be run" / "took too long").
+    - `detail` holds the SQLite text, for logs and the 8.6 repair prompt.
+    - `timed_out` marks timeouts.
+  - **Missing `shop.db`:** raises `ServiceUnavailable` with the seed command, and the read-only open never creates the file.
+  - **Connections:** each call opens its own connection in a worker thread (no sharing across threads).
+  - **Results:** blobs are summarised so results stay JSON-safe. A statement that is not a query is refused.
+  - **`get_schema`** also returns the DDL comments as column descriptions: `price` → "current selling price, BDT", and the comment line above `status` lists its values. 8.3 merges admin annotations on top.
+  - **Container:** `container.shop` is wired from `db.shop_db_path` and `sql.row_limit`.
+  - **Tests:** an analytics query (CTE, joins, window function, date functions, recursive CTE) passes the authorizer. Writes, pragmas, extensions, `ATTACH` (no file created) and multiple statements are refused. A 0.2 s deadline stops an endless recursive query, which hangs forever without the progress handler. Row cap and truncation, a missing database, and concurrent queries are covered too.
 - 8.3 Schema catalog:
   - Migration `0003_schema_annotations` (0002 went to the unique document uri in 6.4) adds the table (tenant_id, table_name, column_name nullable, description).
   - Add a `SchemaAnnotationRepository` port + SQL repo + fake.
