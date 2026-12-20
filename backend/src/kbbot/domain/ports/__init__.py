@@ -8,6 +8,7 @@ from kbbot.domain.ports.repositories import (
     FeedbackRepository,
     IngestionJobRepository,
     KnowledgeRepository,
+    SchemaAnnotationRepository,
     TenantRepository,
 )
 from kbbot.domain.ports.services import (
@@ -37,6 +38,7 @@ __all__ = [
     "LLMPort",
     "ParserPort",
     "RerankerPort",
+    "SchemaAnnotationRepository",
     "ShopDatabasePort",
     "StructuredT",
     "TenantRepository",

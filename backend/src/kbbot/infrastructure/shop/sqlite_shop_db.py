@@ -179,6 +179,12 @@ class SqliteShopDatabase:
             schema = []
             for name, ddl in tables:
                 notes = column_notes(ddl or "")
+                references = {
+                    source: f"{target_table}.{target_column or 'id'}"
+                    for _, _, target_table, source, target_column, *_ in connection.execute(
+                        "SELECT * FROM pragma_foreign_key_list(?)", (name,)
+                    )
+                }
                 columns = tuple(
                     ColumnSchema(
                         name=column,
@@ -186,6 +192,7 @@ class SqliteShopDatabase:
                         nullable=not (not_null or pk),
                         primary_key=pk > 0,
                         description=notes.get(column),
+                        references=references.get(column),
                     )
                     for _, column, declared, not_null, _, pk in connection.execute(
                         "SELECT * FROM pragma_table_info(?)", (name,)

@@ -14,6 +14,7 @@ from kbbot.domain.models import (
     Message,
     Rating,
     ReviewStatus,
+    SchemaAnnotation,
     Source,
     SQLExample,
     Tenant,
@@ -190,4 +191,20 @@ class KnowledgeRepository(Protocol):
         self, tenant_id: str, *, status: ReviewStatus | None = None
     ) -> list[SQLExample]:
         """SQL examples, optionally filtered by status."""
+        ...
+
+
+class SchemaAnnotationRepository(Protocol):
+    """Admin descriptions of shop tables and columns, per tenant."""
+
+    async def list_annotations(
+        self, tenant_id: str, *, table_name: str | None = None
+    ) -> list[SchemaAnnotation]:
+        """The tenant's annotations, optionally of one table."""
+        ...
+
+    async def replace_table_annotations(
+        self, tenant_id: str, table_name: str, annotations: Sequence[SchemaAnnotation]
+    ) -> None:
+        """Make ``annotations`` the table's only annotations, in one transaction."""
         ...

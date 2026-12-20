@@ -27,6 +27,7 @@ from kbbot.domain.models import (
     Rating,
     RetrievedChunk,
     ReviewStatus,
+    SchemaAnnotation,
     Source,
     SQLExample,
     SQLResult,
@@ -54,6 +55,7 @@ from kbbot.domain.ports import (
     LLMPort,
     ParserPort,
     RerankerPort,
+    SchemaAnnotationRepository,
     ShopDatabasePort,
     StructuredT,
     TenantRepository,
@@ -414,6 +416,32 @@ class InMemoryFeedbackRepository:
         )
 
 
+class InMemorySchemaAnnotationRepository:
+    def __init__(self) -> None:
+        self.items: list[SchemaAnnotation] = []
+
+    async def list_annotations(
+        self, tenant_id: str, *, table_name: str | None = None
+    ) -> list[SchemaAnnotation]:
+        found = [
+            a for a in self.items if a.tenant_id == tenant_id and table_name in (None, a.table_name)
+        ]
+        return sorted(found, key=lambda a: (a.table_name, a.column_name or ""))
+
+    async def replace_table_annotations(
+        self, tenant_id: str, table_name: str, annotations: Sequence[SchemaAnnotation]
+    ) -> None:
+        if any(a.tenant_id != tenant_id or a.table_name != table_name for a in annotations):
+            raise ValueError("annotations must belong to the given tenant and table")
+        keys = [(a.column_name or "") for a in annotations]
+        if len(set(keys)) != len(keys):
+            raise ValueError("one annotation per column")  # the SQL unique index
+        self.items = [
+            a for a in self.items if (a.tenant_id, a.table_name) != (tenant_id, table_name)
+        ]
+        self.items.extend(annotations)
+
+
 class InMemoryKnowledgeRepository:
     def __init__(self) -> None:
         self.answers: dict[str, VerifiedAnswer] = {}
@@ -613,6 +641,7 @@ if __debug__:
     _conversations: ConversationRepository = InMemoryConversationRepository()
     _feedback: FeedbackRepository = InMemoryFeedbackRepository()
     _knowledge: KnowledgeRepository = InMemoryKnowledgeRepository()
+    _annotations: SchemaAnnotationRepository = InMemorySchemaAnnotationRepository()
     _shop: ShopDatabasePort = FakeShopDatabase()
     _parser: ParserPort = FakeParser()
     _chunker: ChunkerPort = FakeChunker()

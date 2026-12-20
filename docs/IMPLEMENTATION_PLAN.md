@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed) and 8.2 (read-only shop adapter). Prompt 6 is complete except the real dataset load, which needs the ml and data extras. 8.3 (schema catalog) next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 437 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter) and 8.3 (schema catalog and admin schema API). Prompt 6 is complete except the real dataset load, which needs the ml and data extras. 8.4 (SQL examples) next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 481 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -70,7 +70,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 - [x] 8.1 Shop database seed script (`demo` + `acme`).
 - [x] 8.2 Read-only SQLite shop adapter with timeout.
-- [ ] 8.3 Schema catalog, annotations migration, table cards, admin schema API.
+- [x] 8.3 Schema catalog, annotations migration, table cards, admin schema API.
 - [ ] 8.4 SQL examples loader (gretelai + 20 hand-written).
 - [ ] 8.5 sqlglot validator with tenant injection and LIMIT.
 - [ ] 8.6 GenerateSQL use case with repair retries.
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 8.3, the schema catalog: migration 0003 for annotations, table cards embedded as `kind=schema`, and admin endpoints for descriptions. It builds on `container.shop.get_schema()`, which already carries the DDL comments. Then 8.4 (SQL examples). Any time, optionally: `.\tasks.ps1 install-ml`, `.\tasks.ps1 install-data`, then `scripts\load_hf_datasets.py --limit 2000`.
+Prompt 8.4, the SQL examples loader: gretelai rows from retail/e-commerce domains as `kind=sql_example` vectors (`origin=gretel`), plus 20 hand-written shop examples as approved `SQLExample` rows. Then 8.5 (the sqlglot validator with tenant injection). The real `data/app.db` needs `.\tasks.ps1 migrate` (revisions 0002 and 0003) before the new endpoints work on it. Any time, optionally: `.\tasks.ps1 install-ml`, `.\tasks.ps1 install-data`, then `scripts\load_hf_datasets.py --limit 2000`.

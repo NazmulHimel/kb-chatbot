@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
-from kbbot.domain.models.common import require
+from kbbot.domain.ids import new_id
+from kbbot.domain.models.common import require, utcnow
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -45,6 +47,7 @@ class ColumnSchema:
     nullable: bool = True
     primary_key: bool = False
     description: str | None = None
+    references: str | None = None  # "table.column" for a foreign key
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -54,3 +57,21 @@ class TableSchema:
     name: str
     columns: tuple[ColumnSchema, ...]
     description: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SchemaAnnotation:
+    """An admin's description of a shop table (``column_name`` None) or of one column."""
+
+    tenant_id: str
+    table_name: str
+    description: str
+    column_name: str | None = None
+    id: str = field(default_factory=new_id)
+    created_at: datetime = field(default_factory=utcnow)
+    updated_at: datetime = field(default_factory=utcnow)
+
+    def __post_init__(self) -> None:
+        require(bool(self.table_name.strip()), "SchemaAnnotation needs a table name")
+        require(bool(self.description.strip()), "SchemaAnnotation needs a description")
+        require(self.column_name is None or bool(self.column_name.strip()), "Empty column name")

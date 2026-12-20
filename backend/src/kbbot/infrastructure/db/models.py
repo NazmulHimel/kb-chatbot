@@ -170,3 +170,24 @@ class IngestionJobRow(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20))
     counts: Mapped[dict[str, Any]] = mapped_column(default=dict)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class SchemaAnnotationRow(TimestampMixin, Base):
+    """Admin descriptions of shop tables; ``column_name`` is "" for the table itself."""
+
+    __tablename__ = "schema_annotations"
+    __table_args__ = (
+        Index(
+            "uq_schema_annotations_tenant_table_column",
+            "tenant_id",
+            "table_name",
+            "column_name",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    table_name: Mapped[str] = mapped_column(String(200))
+    column_name: Mapped[str] = mapped_column(String(200), default="")
+    description: Mapped[str] = mapped_column(Text)

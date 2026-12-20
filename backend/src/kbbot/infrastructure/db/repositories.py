@@ -21,6 +21,7 @@ from kbbot.domain.models import (
     Message,
     Rating,
     ReviewStatus,
+    SchemaAnnotation,
     Source,
     SQLExample,
     Tenant,
@@ -34,6 +35,7 @@ from kbbot.infrastructure.db.models import (
     FeedbackRow,
     IngestionJobRow,
     MessageRow,
+    SchemaAnnotationRow,
     SourceRow,
     SQLExampleRow,
     TenantRow,
@@ -365,3 +367,35 @@ class SqlKnowledgeRepository:
         async with self._sessions() as session:
             rows = await session.scalars(query.order_by(SQLExampleRow.id))
             return [mappers.sql_example_from_row(r) for r in rows]
+
+
+class SqlSchemaAnnotationRepository:
+    """Admin descriptions of shop tables and columns."""
+
+    def __init__(self, sessions: SessionFactory) -> None:
+        self._sessions = sessions
+
+    async def list_annotations(
+        self, tenant_id: str, *, table_name: str | None = None
+    ) -> list[SchemaAnnotation]:
+        query = select(SchemaAnnotationRow).where(SchemaAnnotationRow.tenant_id == tenant_id)
+        if table_name is not None:
+            query = query.where(SchemaAnnotationRow.table_name == table_name)
+        order = (SchemaAnnotationRow.table_name, SchemaAnnotationRow.column_name)
+        async with self._sessions() as session:
+            rows = await session.scalars(query.order_by(*order))
+            return [mappers.schema_annotation_from_row(r) for r in rows]
+
+    async def replace_table_annotations(
+        self, tenant_id: str, table_name: str, annotations: Sequence[SchemaAnnotation]
+    ) -> None:
+        if any(a.tenant_id != tenant_id or a.table_name != table_name for a in annotations):
+            raise ValueError("annotations must belong to the given tenant and table")
+        async with self._sessions.begin() as session:
+            await session.execute(
+                delete(SchemaAnnotationRow).where(
+                    SchemaAnnotationRow.tenant_id == tenant_id,
+                    SchemaAnnotationRow.table_name == table_name,
+                )
+            )
+            session.add_all(mappers.schema_annotation_to_row(a) for a in annotations)

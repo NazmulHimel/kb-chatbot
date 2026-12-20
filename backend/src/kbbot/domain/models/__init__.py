@@ -15,7 +15,13 @@ from kbbot.domain.models.source import (
     SourceStatus,
     SourceType,
 )
-from kbbot.domain.models.sql import ColumnSchema, SQLQuery, SQLResult, TableSchema
+from kbbot.domain.models.sql import (
+    ColumnSchema,
+    SchemaAnnotation,
+    SQLQuery,
+    SQLResult,
+    TableSchema,
+)
 from kbbot.domain.models.tenant import Tenant
 from kbbot.domain.models.vector import VectorHit, VectorRecord
 
@@ -47,6 +53,7 @@ __all__ = [
     "SQLExample",
     "SQLQuery",
     "SQLResult",
+    "SchemaAnnotation",
     "Source",
     "SourceStatus",
     "SourceType",

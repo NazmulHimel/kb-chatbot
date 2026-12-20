@@ -144,12 +144,21 @@ Decisions the user made:
   - **`get_schema`** also returns the DDL comments as column descriptions: `price` → "current selling price, BDT", and the comment line above `status` lists its values. 8.3 merges admin annotations on top.
   - **Container:** `container.shop` is wired from `db.shop_db_path` and `sql.row_limit`.
   - **Tests:** an analytics query (CTE, joins, window function, date functions, recursive CTE) passes the authorizer. Writes, pragmas, extensions, `ATTACH` (no file created) and multiple statements are refused. A 0.2 s deadline stops an endless recursive query, which hangs forever without the progress handler. Row cap and truncation, a missing database, and concurrent queries are covered too.
-- 8.3 Schema catalog:
+- 8.3 Schema catalog ✅:
   - Migration `0003_schema_annotations` (0002 went to the unique document uri in 6.4) adds the table (tenant_id, table_name, column_name nullable, description).
   - Add a `SchemaAnnotationRepository` port + SQL repo + fake.
   - `application/sql/schema_catalog.py` merges the schema, annotations and 3 sample values per column into table cards and embeds them as `kind=schema` (vector id `schema:<tenant>:<table>`).
   - The `index_schema` job handler.
   - Admin endpoints `GET/PUT /admin/schema/tables/{name}` for descriptions; saving re-indexes that card.
+  - *Done, with these additions:*
+    - **Storage:** the table-level row stores `column_name = ""` instead of NULL, so the unique index `(tenant_id, table_name, column_name)` really holds one row each (SQLite treats NULLs as distinct). `replace_table_annotations` deletes and inserts in one transaction; a failure keeps the old rows.
+    - **Foreign keys:** `ColumnSchema.references` ("table.column") comes from `pragma_foreign_key_list`, so cards show join paths (`order_items.order_id → orders.id`).
+    - **Which tables:** only tables with a `tenant_id` column are catalogued; `tenant_id` itself is hidden from cards (8.5 injects the filter).
+    - **Samples** are the 3 most frequent values **of that tenant**, cut to 60 characters. They are skipped for primary keys, foreign keys and sensitive columns (`is_sensitive`: email, phone, address, password, token, NID, card number, birth date, and person names in people tables). A failed or slow sample query (2 s) only costs that card its samples.
+    - **Descriptions:** an admin annotation overrides the DDL comment; blank text deletes it; over 1,000 characters, an unknown column or `tenant_id` is a 422; an unknown table is a 404.
+    - **Order on save:** the new card is embedded *before* the annotations are written, so a missing embedding model (503) saves nothing. Then the rows are replaced and the vector upserted.
+    - **API:** `GET /admin/schema/tables` (name, description, column count, annotated count), `GET/PUT /admin/schema/tables/{name}` (the card with notes, annotations, samples, sensitive flags and the embedded text), and `POST /admin/schema/index` (202 + `Location`, body `{"tables": [...]}` or empty for all). Like every admin route, unprotected until Prompt 13.
+    - **Left for 8.6:** a card for a table that was later dropped from `shop.db` stays in the vector store. The SQL generator must check schema hits against `SchemaCatalog.tables()` before using them, the same way retrieval drops stale chunks (ADR 0005).
 - 8.4 `scripts/load_sql_examples.py`:
   - Takes the gretelai rows whose `domain` matches a retail/e-commerce list (`--limit`) and stores them as vector rows `kind=sql_example` with metadata `origin=gretel`.
   - Adds 20 hand-written shop examples as approved `SQLExample` rows + vectors.

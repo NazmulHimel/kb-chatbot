@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kbbot.domain.models import (
@@ -17,6 +18,7 @@ from kbbot.domain.models import (
     Rating,
     ReviewStatus,
     Role,
+    SchemaAnnotation,
     Source,
     SourceType,
     SQLExample,
@@ -30,6 +32,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlFeedbackRepository,
     SqlIngestionJobRepository,
     SqlKnowledgeRepository,
+    SqlSchemaAnnotationRepository,
     SqlTenantRepository,
 )
 
@@ -270,3 +273,31 @@ async def test_knowledge(sessions: Sessions) -> None:
     assert await repo.get_sql_example("t2", example.id) is None
     assert await repo.list_sql_examples("t1", status=ReviewStatus.PENDING) == [example]
     assert await repo.list_sql_examples("t2") == []
+
+
+async def test_schema_annotations(sessions: Sessions) -> None:
+    repo = SqlSchemaAnnotationRepository(sessions)
+
+    def note(column: str | None, text: str, tenant: str = "t1") -> SchemaAnnotation:
+        return SchemaAnnotation(
+            tenant_id=tenant, table_name="orders", column_name=column, description=text
+        )
+
+    first = [note(None, "Orders"), note("status", "s")]
+    await repo.replace_table_annotations("t1", "orders", first)
+    await repo.replace_table_annotations("t2", "orders", [note(None, "Other tenant", "t2")])
+    stored = await repo.list_annotations("t1")
+    assert [(a.column_name, a.description) for a in stored] == [(None, "Orders"), ("status", "s")]
+    assert await repo.list_annotations("t1", table_name="customers") == []
+
+    await repo.replace_table_annotations("t1", "orders", [note("total", "t")])  # full replace
+    assert [a.column_name for a in await repo.list_annotations("t1")] == ["total"]
+    assert [a.description for a in await repo.list_annotations("t2")] == ["Other tenant"]
+
+    # One row per (tenant, table, column), the table-level row included; a failed
+    # replace keeps the old rows (one transaction).
+    with pytest.raises(IntegrityError):
+        await repo.replace_table_annotations("t1", "orders", [note(None, "a"), note(None, "b")])
+    assert [a.column_name for a in await repo.list_annotations("t1")] == ["total"]
+    with pytest.raises(ValueError, match="belong"):
+        await repo.replace_table_annotations("t1", "customers", [note(None, "wrong table")])

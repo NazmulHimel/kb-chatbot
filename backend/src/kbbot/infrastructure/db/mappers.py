@@ -18,6 +18,7 @@ from kbbot.domain.models import (
     Rating,
     ReviewStatus,
     Role,
+    SchemaAnnotation,
     Source,
     SourceStatus,
     SourceType,
@@ -33,6 +34,7 @@ from kbbot.infrastructure.db.models import (
     FeedbackRow,
     IngestionJobRow,
     MessageRow,
+    SchemaAnnotationRow,
     SourceRow,
     SQLExampleRow,
     TenantRow,
@@ -280,6 +282,30 @@ def job_from_row(row: IngestionJobRow) -> IngestionJob:
         status=JobStatus(row.status),
         counts=JobCounts(**row.counts),
         error=row.error,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def schema_annotation_to_row(annotation: SchemaAnnotation) -> SchemaAnnotationRow:
+    return SchemaAnnotationRow(
+        id=annotation.id,
+        tenant_id=annotation.tenant_id,
+        table_name=annotation.table_name,
+        column_name=annotation.column_name or "",
+        description=annotation.description,
+        created_at=annotation.created_at,
+        updated_at=annotation.updated_at,
+    )
+
+
+def schema_annotation_from_row(row: SchemaAnnotationRow) -> SchemaAnnotation:
+    return SchemaAnnotation(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        table_name=row.table_name,
+        column_name=row.column_name or None,
+        description=row.description,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

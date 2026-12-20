@@ -16,6 +16,12 @@ from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
 from kbbot.application.retrieval.retrieve import Retrieve
+from kbbot.application.sql.schema_catalog import (
+    INDEX_SCHEMA,
+    AnnotateTable,
+    IndexSchema,
+    SchemaCatalog,
+)
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob
@@ -31,6 +37,7 @@ from kbbot.domain.ports import (
     LLMPort,
     ParserPort,
     RerankerPort,
+    SchemaAnnotationRepository,
     ShopDatabasePort,
     TenantRepository,
     WebFetcherPort,
@@ -43,6 +50,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlFeedbackRepository,
     SqlIngestionJobRepository,
     SqlKnowledgeRepository,
+    SqlSchemaAnnotationRepository,
     SqlTenantRepository,
 )
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
@@ -82,6 +90,7 @@ class Container:
     conversations: ConversationRepository
     feedback: FeedbackRepository
     knowledge: KnowledgeRepository
+    schema_annotations: SchemaAnnotationRepository
     llm: LLMPort
     embedder: EmbedderPort
     reranker: RerankerPort
@@ -188,8 +197,30 @@ class Container:
             fetcher=self.fetcher,
         )
 
+    @property
+    def schema_catalog(self) -> SchemaCatalog:
+        """Table cards: shop schema + admin annotations + the tenant's sample values."""
+        return SchemaCatalog(shop=self.shop, annotations=self.schema_annotations)
+
+    @property
+    def index_schema(self) -> IndexSchema:
+        """Embed the tenant's table cards (kind=schema)."""
+        return IndexSchema(
+            catalog=self.schema_catalog, embedder=self.embedder, vectors=self.vector_store
+        )
+
+    @property
+    def annotate_table(self) -> AnnotateTable:
+        """Save an admin's table/column descriptions and re-index the card."""
+        return AnnotateTable(
+            catalog=self.schema_catalog,
+            annotations=self.schema_annotations,
+            index=self.index_schema,
+            vectors=self.vector_store,
+        )
+
     def register_job_handlers(self) -> None:
-        """Register the ingestion handlers; each job uses the ports wired at that moment."""
+        """Register every job kind; each job uses the ports wired at that moment."""
         for kind in self.ingestion_handlers.as_mapping():
 
             async def run(
@@ -198,6 +229,11 @@ class Container:
                 return await self.ingestion_handlers.as_mapping()[kind](job, payload)
 
             self.job_queue.register(kind, run)
+
+        async def index_schema(job: IngestionJob, payload: Mapping[str, Any]) -> IngestionJob:
+            return await self.index_schema.handle_job(job, payload)
+
+        self.job_queue.register(INDEX_SCHEMA, index_schema)
 
     async def recover_jobs(self) -> None:
         """Fail jobs a previous process left unfinished and release their sources."""
@@ -292,6 +328,7 @@ async def build_container(settings: Settings) -> Container:
         conversations=SqlConversationRepository(sessions),
         feedback=SqlFeedbackRepository(sessions),
         knowledge=SqlKnowledgeRepository(sessions),
+        schema_annotations=SqlSchemaAnnotationRepository(sessions),
         llm=build_llm(settings),
         embedder=BgeM3Embedder(
             model_name=settings.embedding.model_name,
