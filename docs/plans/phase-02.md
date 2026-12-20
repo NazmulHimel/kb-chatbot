@@ -158,6 +158,7 @@ Decisions the user made:
     - **Descriptions:** an admin annotation overrides the DDL comment; blank text deletes it; over 1,000 characters, an unknown column or `tenant_id` is a 422; an unknown table is a 404.
     - **Order on save:** the new card is embedded *before* the annotations are written, so a missing embedding model (503) saves nothing. Then the rows are replaced and the vector upserted.
     - **API:** `GET /admin/schema/tables` (name, description, column count, annotated count), `GET/PUT /admin/schema/tables/{name}` (the card with notes, annotations, samples, sensitive flags and the embedded text), and `POST /admin/schema/index` (202 + `Location`, body `{"tables": [...]}` or empty for all). Like every admin route, unprotected until Prompt 13.
+    - **Fixes from the 8.3 check:** indexing and annotation saves hold one lock per tenant (`container.schema_locks`), so a slow re-index can no longer overwrite a card an admin saved meanwhile. `tracking_number` counts as personal data. `POST /admin/schema/index` refuses unknown table names (422) instead of running a job that indexes nothing.
     - **Left for 8.6:** a card for a table that was later dropped from `shop.db` stays in the vector store. The SQL generator must check schema hits against `SchemaCatalog.tables()` before using them, the same way retrieval drops stale chunks (ADR 0005).
 - 8.4 `scripts/load_sql_examples.py`:
   - Takes the gretelai rows whose `domain` matches a retail/e-commerce list (`--limit`) and stores them as vector rows `kind=sql_example` with metadata `origin=gretel`.

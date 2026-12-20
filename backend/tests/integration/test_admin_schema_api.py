@@ -112,6 +112,10 @@ def test_index_runs_as_a_background_job(api: TestClient) -> None:
     assert done["status"] == "succeeded"
     assert done["counts"]["documents_ingested"] == 2
 
+    typo = api.post(f"{BASE}/index", json={"tables": ["order"]})
+    assert typo.status_code == 422
+    assert "order" in typo.json()["detail"]
+
     everything = api.post(f"{BASE}/index").json()
     api.portal.call(container.job_queue.join)  # type: ignore[union-attr]
     assert api.get(f"/api/v1/jobs/{everything['id']}").json()["counts"]["documents_ingested"] == 8

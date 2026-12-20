@@ -10,19 +10,23 @@ the same text goes into the SQL prompt.
   Tables without a ``tenant_id`` column cannot be scoped to a tenant and are not offered.
 * Samples are the most common values **of the tenant**, never of another tenant. Key columns
   get none (ids say nothing), and neither do personal data columns (e-mail, phone, address,
-  people's names, secrets): cards are sent to an external LLM.
+  people's names, parcel tracking numbers, secrets): cards are sent to an external LLM.
+* Indexing and saving annotations hold one lock per tenant, so a slow full re-index cannot
+  overwrite a card that an admin saved while it was embedding.
 """
 
 from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
 import structlog
 
+from kbbot.core.concurrency import KeyedLock
 from kbbot.core.errors import NotFound, SQLExecutionFailed, ValidationFailed
 from kbbot.domain.models import (
     ColumnSchema,
@@ -51,7 +55,7 @@ MAX_DESCRIPTION_CHARS = 1000
 
 _SENSITIVE = re.compile(
     r"(^|_)(e?mail|phone|mobile|address|password|passwd|secret|token|nid|ssn|card_number|"
-    r"dob|birth)",
+    r"dob|birth|tracking)",
     re.IGNORECASE,
 )
 _PEOPLE_TABLES = frozenset({"customers", "users", "employees", "staff", "members", "people"})
@@ -155,6 +159,11 @@ class SchemaCatalog:
             if any(c.name == TENANT_COLUMN for c in t.columns)
         }
 
+    async def check_tables(self, names: Sequence[str]) -> None:
+        """Refuse names that are not catalogued tables (typos would index nothing)."""
+        if unknown := sorted(set(names) - set(await self.tables())):
+            raise ValidationFailed(f"Unknown table(s): {', '.join(unknown)}")
+
     async def cards(
         self, tenant_id: str, *, tables: Sequence[str] | None = None
     ) -> list[TableCard]:
@@ -230,16 +239,29 @@ class IndexSchema:
     """Embed table cards as ``kind=schema`` so SQL generation can find relevant tables."""
 
     def __init__(
-        self, *, catalog: SchemaCatalog, embedder: EmbedderPort, vectors: VectorStorePort
+        self,
+        *,
+        catalog: SchemaCatalog,
+        embedder: EmbedderPort,
+        vectors: VectorStorePort,
+        locks: KeyedLock | None = None,
     ) -> None:
         self._catalog = catalog
         self._embedder = embedder
         self._vectors = vectors
+        self._locks = locks if locks is not None else KeyedLock()
+
+    @asynccontextmanager
+    async def lock(self, tenant_id: str) -> AsyncIterator[None]:
+        """Held from reading a tenant's cards until their vectors are written."""
+        async with self._locks(("schema", tenant_id)):
+            yield
 
     async def execute(self, tenant_id: str, *, tables: Sequence[str] | None = None) -> int:
         """Re-index the tenant's cards (all, or the named tables); returns how many."""
-        cards = await self._catalog.cards(tenant_id, tables=tables)
-        await self._vectors.upsert(await self.records(tenant_id, cards))
+        async with self.lock(tenant_id):
+            cards = await self._catalog.cards(tenant_id, tables=tables)
+            await self._vectors.upsert(await self.records(tenant_id, cards))
         log.info("schema.indexed", tenant_id=tenant_id, tables=len(cards))
         return len(cards)
 
@@ -317,9 +339,10 @@ class AnnotateTable:
             for column, text in texts.items()
             if text is not None and text.strip()
         ]
-        card = await self._catalog.card(tenant_id, table, annotations=annotations)
-        records = await self._index.records(tenant_id, [card])
-        await self._annotations.replace_table_annotations(tenant_id, table, annotations)
-        await self._vectors.upsert(records)
+        async with self._index.lock(tenant_id):
+            card = await self._catalog.card(tenant_id, table, annotations=annotations)
+            records = await self._index.records(tenant_id, [card])
+            await self._annotations.replace_table_annotations(tenant_id, table, annotations)
+            await self._vectors.upsert(records)
         log.info("schema.annotated", table=table, annotations=len(annotations))
         return card

@@ -66,8 +66,14 @@ async def index_schema(
     tenant_id: TenantDep,
     body: SchemaIndexRequest | None = None,
 ) -> JobOut:
-    """Re-embed the table cards in the background; poll the job (also in ``Location``)."""
-    payload = {"tables": body.tables} if body and body.tables else {}
+    """Re-embed the table cards in the background; poll the job (also in ``Location``).
+
+    422 for a table name that is not in the catalog.
+    """
+    tables = body.tables if body else []
+    if tables:
+        await container.schema_catalog.check_tables(tables)
+    payload = {"tables": tables} if tables else {}
     job = await container.job_queue.enqueue(tenant_id=tenant_id, kind=INDEX_SCHEMA, payload=payload)
     response.headers["Location"] = f"/api/v1/jobs/{job.id}"
     return JobOut.of(job)

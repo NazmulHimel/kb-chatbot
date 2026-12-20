@@ -1,5 +1,6 @@
 """Table cards, schema indexing and admin annotations over a seeded shop database."""
 
+import asyncio
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import replace
@@ -144,7 +145,8 @@ async def test_keys_and_personal_data_are_never_sampled(env: Env) -> None:
         ("payments", "card_number", True),
         ("customers", "date_of_birth", True),
         ("orders", "status", False),
-        ("shipments", "tracking_number", False),
+        ("shipments", "tracking_number", True),
+        ("shipments", "courier", False),
     ],
 )
 def test_is_sensitive(table: str, column: str, sensitive: bool) -> None:
@@ -291,6 +293,42 @@ async def test_invalid_annotations_are_refused(
 class BrokenEmbedder(FakeEmbedder):
     async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         raise ServiceUnavailable("The local models are not installed.")
+
+
+class GatedEmbedder(FakeEmbedder):
+    """The first call waits until ``release`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__(dimension=512)
+        self.entered = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        if not self.entered.is_set():
+            self.entered.set()
+            await self.release.wait()
+        return await super().embed_documents(texts)
+
+
+async def test_a_slow_reindex_cannot_overwrite_a_newer_annotation(env: Env) -> None:
+    gated = GatedEmbedder()
+    env.index._embedder = gated
+    reindex = asyncio.create_task(env.index.execute("demo", tables=["orders"]))
+    await gated.entered.wait()  # the re-index has read the old card and is embedding it
+    annotate = asyncio.create_task(
+        env.annotate.execute("demo", "orders", description="Customer orders", columns={})
+    )
+    done, _ = await asyncio.wait({annotate}, timeout=0.5)
+    assert not done  # waits for the re-index instead of racing it
+    gated.release.set()
+    await asyncio.gather(reindex, annotate)
+    assert "Customer orders" in env.vectors.records["schema:demo:orders"].text
+
+
+async def test_unknown_tables_are_refused(env: Env) -> None:
+    await env.catalog.check_tables(["orders", "payments"])
+    with pytest.raises(ValidationFailed, match="nope, order"):
+        await env.catalog.check_tables(["orders", "order", "nope"])
 
 
 async def test_nothing_is_saved_when_the_card_cannot_be_embedded(env: Env) -> None:

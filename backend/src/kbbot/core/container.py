@@ -103,6 +103,8 @@ class Container:
     migration_head: str | None = None
     # One lock table for every ingest/delete use case, so work on a document is serialised.
     document_locks: KeyedLock = field(default_factory=KeyedLock)
+    # Schema indexing and annotation saves of one tenant run one at a time.
+    schema_locks: KeyedLock = field(default_factory=KeyedLock)
 
     async def app_db_ok(self) -> bool:
         """Health probe for the application database."""
@@ -206,7 +208,10 @@ class Container:
     def index_schema(self) -> IndexSchema:
         """Embed the tenant's table cards (kind=schema)."""
         return IndexSchema(
-            catalog=self.schema_catalog, embedder=self.embedder, vectors=self.vector_store
+            catalog=self.schema_catalog,
+            embedder=self.embedder,
+            vectors=self.vector_store,
+            locks=self.schema_locks,
         )
 
     @property
