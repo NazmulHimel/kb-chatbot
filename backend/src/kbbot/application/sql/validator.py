@@ -106,6 +106,11 @@ class SQLValidator:
     def row_limit(self) -> int:
         return self._row_limit
 
+    @property
+    def timezone(self) -> tzinfo:
+        """The shop's zone: ``now`` is bound in it, so "today" means the shop's today."""
+        return self._timezone
+
     def validate(
         self, sql: str, *, tenant_id: str, tables: Collection[str], now: datetime
     ) -> SQLQuery:

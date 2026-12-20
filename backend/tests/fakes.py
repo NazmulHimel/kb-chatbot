@@ -481,6 +481,12 @@ class InMemoryKnowledgeRepository:
         example = self.examples.get(example_id)
         return example if example and example.tenant_id == tenant_id else None
 
+    async def get_sql_examples(
+        self, tenant_id: str, example_ids: Sequence[str]
+    ) -> list[SQLExample]:
+        found = (self.examples.get(i) for i in dict.fromkeys(example_ids))
+        return [e for e in found if e is not None and e.tenant_id == tenant_id]
+
     async def list_sql_examples(
         self, tenant_id: str, *, status: ReviewStatus | None = None
     ) -> list[SQLExample]:

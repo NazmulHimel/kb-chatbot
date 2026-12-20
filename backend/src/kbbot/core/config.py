@@ -130,6 +130,11 @@ class SQLSettings(BaseModel):
     row_limit: int = Field(default=200, gt=0)
     timeout_s: float = Field(default=5.0, gt=0)
     max_retries: int = Field(default=2, ge=0)
+    # What the SQL prompt shows: the best-matching table cards (plus the tables they join to),
+    # approved examples of the tenant, and query patterns over other schemas (gretel).
+    schema_top_k: int = Field(default=5, gt=0)
+    example_top_k: int = Field(default=4, ge=0)
+    pattern_top_k: int = Field(default=2, ge=0)
     # The shop's local time zone: its timestamps are local, and "today" in a question means
     # the shop's today. SQLite's own 'now' is UTC, so the validator binds this time instead.
     timezone: str = "Asia/Dhaka"

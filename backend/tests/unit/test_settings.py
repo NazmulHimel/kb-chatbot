@@ -81,6 +81,8 @@ def test_phase2_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.sql.row_limit == 200
     assert settings.sql.timeout_s == 5.0
     assert settings.sql.max_retries == 2
+    assert (settings.sql.schema_top_k, settings.sql.example_top_k) == (5, 4)
+    assert settings.sql.pattern_top_k == 2
     assert settings.sql.timezone == "Asia/Dhaka"
     assert str(settings.sql.tz) == "Asia/Dhaka"
     assert settings.chat.history_messages == 6

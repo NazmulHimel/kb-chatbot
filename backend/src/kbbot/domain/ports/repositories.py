@@ -193,6 +193,12 @@ class KnowledgeRepository(Protocol):
         """SQL examples, optionally filtered by status."""
         ...
 
+    async def get_sql_examples(
+        self, tenant_id: str, example_ids: Sequence[str]
+    ) -> list[SQLExample]:
+        """SQL examples of the tenant by id, any status (unknown ids are skipped)."""
+        ...
+
 
 class SchemaAnnotationRepository(Protocol):
     """Admin descriptions of shop tables and columns, per tenant."""

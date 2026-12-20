@@ -21,6 +21,7 @@ from kbbot.core.errors import (
     RateLimited,
     ServiceUnavailable,
     SQLExecutionFailed,
+    SQLNotAnswerable,
     UnsafeSQL,
     ValidationFailed,
 )
@@ -34,6 +35,7 @@ _STATUS_BY_ERROR: dict[type[DomainError], int] = {
     PayloadTooLarge: 413,
     UnsafeSQL: 400,
     SQLExecutionFailed: 422,
+    SQLNotAnswerable: 422,
     LLMUnavailable: 503,
     LLMOutputInvalid: 502,
     RateLimited: 429,

@@ -212,6 +212,20 @@ Decisions the user made:
   5. On `UnsafeSQL` or an execution error, re-prompt with the error (`sql_repair.v1`), at most `sql.max_retries` times.
 
   Returns `(SQLQuery, SQLResult)`.
+
+  ✅ *Done, with these additions:*
+  - **8.5 check:** no bugs found. Every way of writing `'now'` binds to `:now`, SQLite's `LIMIT offset, count` keeps its offset, and memory-heavy calls such as `randomblob(1000000000)` are stopped by the adapter's 100 KB value limit. `EXPLAIN QUERY PLAN` shows that SQLite flattens the tenant subqueries, so the `tenant_id` indexes and primary keys are still used.
+  - **API:** `GenerateSQL.execute(tenant_id, question) -> SQLAnswer(query, result, attempts, context)`, available as `container.generate_sql`. `query.reasoning` holds the model's one-line reasoning, and `context` holds what the prompt showed (for 9.4 metadata and debugging).
+  - **Context:** the question is embedded once; schema search and example search run at the same time.
+    - **Tables:** the best `sql.schema_top_k` (5) cards whose table is still in `SchemaCatalog.tables()`, plus the tables they join to (one `->` hop, built live from the catalog), at most 10. If no card is indexed yet, every catalogued table is shown, so a fresh install works before `index_schema` runs.
+    - **Examples:** `origin=tenant` hits are re-read through the new `KnowledgeRepository.get_sql_examples(tenant, ids)` and used only if approved, up to `sql.example_top_k` (4). The stored SQL is shown, so an admin's edit wins over the indexed copy.
+    - **Patterns:** `origin=gretel` hits, up to `sql.pattern_top_k` (2), are shown under "Query patterns from other databases" with their own `CREATE TABLE`, as technique only.
+    - **Personal data:** the prompt names the shown tables' sensitive columns (`is_sensitive`, as for card samples) and tells the model not to return them. This is a soft rule; real access control comes with Prompt 13.
+  - **Time:** a `SystemClock` adapter (`infrastructure/clock.py`, UTC) is wired as `container.clock`. The prompt gives today's date, weekday and time in the shop's zone. The same instant goes to the validator, so "today" in the prompt and `:now` in the query agree.
+  - **Not answerable:** an empty `sql` from the model raises the new `SQLNotAnswerable` (422) with the model's reason, and no repair is tried. 9.4 turns it into "I don't know".
+  - **Repair:** a validator refusal (`UnsafeSQL`) or a database error (`SQLExecutionFailed`) sends the model its own SQL and the error (`sql_repair.v1`), never the rewritten SQL with `tenant_id`. A timeout asks for a faster query. After `sql.max_retries` (2) repairs the last error is raised. The model runs at temperature 0.
+  - **New settings:** `sql.schema_top_k`, `sql.example_top_k`, `sql.pattern_top_k`.
+  - **Tests:** unit tests with fakes cover the context rules (found and joined tables, stale and unindexed schema, approved-only examples with their stored SQL, patterns, caps, other tenants), every repair path and every refusal. The integration test runs on a seeded two-tenant shop: a real SQLite error ("no such column") drives the repair, and each tenant gets its own count. With the approval filter, the catalog check, the join expansion or the retry bound broken, tests fail.
 - Tests:
   - Validator: blocks DELETE/UPDATE/DROP, multiple statements, unknown tables and PRAGMA; the tenant filter is present in joins and subqueries; LIMIT is clamped.
   - Retry path with `FakeLLM`.

@@ -349,6 +349,18 @@ class SqlKnowledgeRepository:
         async with self._sessions.begin() as session:
             await session.merge(mappers.sql_example_to_row(example))
 
+    async def get_sql_examples(
+        self, tenant_id: str, example_ids: Sequence[str]
+    ) -> list[SQLExample]:
+        if not example_ids:
+            return []
+        query = select(SQLExampleRow).where(
+            SQLExampleRow.tenant_id == tenant_id, SQLExampleRow.id.in_(set(example_ids))
+        )
+        async with self._sessions() as session:
+            rows = await session.scalars(query.order_by(SQLExampleRow.id))
+            return [mappers.sql_example_from_row(r) for r in rows]
+
     async def get_sql_example(self, tenant_id: str, example_id: str) -> SQLExample | None:
         async with self._sessions() as session:
             row = await session.scalar(

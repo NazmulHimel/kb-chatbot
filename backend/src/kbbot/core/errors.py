@@ -62,6 +62,12 @@ class SQLExecutionFailed(DomainError):  # noqa: N818
         self.timed_out = timed_out
 
 
+class SQLNotAnswerable(DomainError):  # noqa: N818
+    """The shop data cannot answer the question (the model wrote no query, and said why)."""
+
+    code = "sql-not-answerable"
+
+
 class LLMUnavailable(DomainError):  # noqa: N818
     """The language model provider cannot be reached or keeps failing."""
 

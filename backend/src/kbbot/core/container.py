@@ -17,6 +17,7 @@ from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.examples import ImportSqlExamples
+from kbbot.application.sql.generate_sql import GenerateSQL
 from kbbot.application.sql.schema_catalog import (
     INDEX_SCHEMA,
     AnnotateTable,
@@ -29,6 +30,7 @@ from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob
 from kbbot.domain.ports import (
     ChunkerPort,
+    ClockPort,
     ConversationRepository,
     DocumentRepository,
     EmbedderPort,
@@ -44,6 +46,7 @@ from kbbot.domain.ports import (
     TenantRepository,
     WebFetcherPort,
 )
+from kbbot.infrastructure.clock import SystemClock
 from kbbot.infrastructure.db.engine import create_engine, create_session_factory, ping
 from kbbot.infrastructure.db.migrations import current_revision, head_revision
 from kbbot.infrastructure.db.repositories import (
@@ -103,6 +106,7 @@ class Container:
     job_queue: AsyncioJobQueue
     shop: ShopDatabasePort
     migration_head: str | None = None
+    clock: ClockPort = field(default_factory=SystemClock)
     # One lock table for every ingest/delete use case, so work on a document is serialised.
     document_locks: KeyedLock = field(default_factory=KeyedLock)
     # Schema indexing and annotation saves of one tenant run one at a time.
@@ -194,6 +198,26 @@ class Container:
     def sql_validator(self) -> SQLValidator:
         """Checks model-written SQL and scopes it to one tenant (row cap = adapter's)."""
         return SQLValidator(row_limit=self.settings.sql.row_limit, timezone=self.settings.sql.tz)
+
+    @property
+    def generate_sql(self) -> GenerateSQL:
+        """Question -> validated, tenant-scoped query -> rows, with repair attempts."""
+        sql = self.settings.sql
+        return GenerateSQL(
+            llm=self.llm,
+            embedder=self.embedder,
+            vectors=self.vector_store,
+            knowledge=self.knowledge,
+            catalog=self.schema_catalog,
+            validator=self.sql_validator,
+            shop=self.shop,
+            clock=self.clock,
+            schema_top_k=sql.schema_top_k,
+            example_top_k=sql.example_top_k,
+            pattern_top_k=sql.pattern_top_k,
+            max_retries=sql.max_retries,
+            timeout_s=sql.timeout_s,
+        )
 
     @property
     def import_sql_examples(self) -> ImportSqlExamples:

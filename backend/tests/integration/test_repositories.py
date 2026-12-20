@@ -271,6 +271,9 @@ async def test_knowledge(sessions: Sessions) -> None:
     assert await repo.get_verified_answers("t1", []) == []
     assert await repo.get_sql_example("t1", example.id) == example
     assert await repo.get_sql_example("t2", example.id) is None
+    assert await repo.get_sql_examples("t1", [example.id, "missing", example.id]) == [example]
+    assert await repo.get_sql_examples("t2", [example.id]) == []
+    assert await repo.get_sql_examples("t1", []) == []
     assert await repo.list_sql_examples("t1", status=ReviewStatus.PENDING) == [example]
     assert await repo.list_sql_examples("t2") == []
 

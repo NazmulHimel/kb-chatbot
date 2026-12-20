@@ -2,8 +2,10 @@ import sys
 
 import pytest
 
+from kbbot.application.sql.generate_sql import GenerateSQL
 from kbbot.core.config import LLMSettings, RagSettings, Settings
 from kbbot.core.container import build_container, build_llm, build_reranker
+from kbbot.infrastructure.clock import SystemClock
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
 from kbbot.infrastructure.llm.fallback import FallbackLLM
 from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
@@ -39,6 +41,9 @@ async def test_container_does_not_load_models_at_startup(settings: Settings) -> 
         assert container.migration_head is not None
         assert await container.app_db_status() == "outdated"  # temp DB is not migrated
         assert container.sql_validator.row_limit == settings.sql.row_limit
+        assert isinstance(container.generate_sql, GenerateSQL)
+        assert isinstance(container.clock, SystemClock)
+        assert container.clock.now().tzinfo is not None
     finally:
         await container.aclose()
 
