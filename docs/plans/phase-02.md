@@ -72,7 +72,7 @@ Decisions the user made:
 
 ## Prompt 7 — Retrieval
 
-- 7.1 `application/retrieval/fusion.py`: a pure `reciprocal_rank_fusion(lists, k)` function, with unit tests for ordering, ties and duplicates.
+- 7.1 `application/retrieval/fusion.py`: a pure `reciprocal_rank_fusion(lists, k)` function, with unit tests for ordering, ties and duplicates. ✅ *Done:*<br>• Signature: `reciprocal_rank_fusion(lists, *, k=60, limit=None) -> list[FusedHit]`.<br>• Items match by id; a repeat within one list is ignored.<br>• Ties go to the better best rank, then the earlier list (pass vector before keyword). That is a total order.<br>• `FusedHit` keeps each list's original hit and rank, so 7.2 can read the raw cosine from the vector list for the verified-answer threshold.<br>• Scores use `math.fsum`, so equal votes give exactly equal scores.
 - 7.2 `application/retrieval/retrieve.py`: the `Retrieve` use case. Steps:
   1. `embed_query`.
   2. `search_vector` and `search_keyword` (top `rag.top_k`, kinds chunk + verified_answer), run concurrently with `asyncio.gather`.

@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) done: Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 7 (retrieval) next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 361 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) and 7.1 (reciprocal rank fusion) done. Prompt 6 is complete except the real dataset load, which needs the ml and data extras. 7.2 (the Retrieve use case) next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 374 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -63,7 +63,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ### Prompt 7 — Retrieval
 
-- [ ] 7.1 Reciprocal Rank Fusion.
+- [x] 7.1 Reciprocal Rank Fusion.
 - [ ] 7.2 Retrieve use case: hybrid search, rerank, verified-answer short-circuit, timings.
 
 ### Prompt 8 — Text-to-SQL
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 7.1 (reciprocal rank fusion), then 7.2 (the Retrieve use case). Before that, optionally: `.\tasks.ps1 install-ml`, `.\tasks.ps1 install-data`, then `scripts\load_hf_datasets.py --limit 2000`.
+Prompt 7.2, the Retrieve use case: hybrid search, fusion with `application/retrieval/fusion.py`, rerank, verified-answer short-circuit. It must drop hits whose document no longer exists (ADR 0005). Any time, optionally: `.\tasks.ps1 install-ml`, `.\tasks.ps1 install-data`, then `scripts\load_hf_datasets.py --limit 2000`.
