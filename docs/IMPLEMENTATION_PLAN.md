@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 8.5, the SQL validator (sqlglot, sqlite dialect): exactly one read-only statement, only catalogued tables, each table reference wrapped in a tenant-filtered subquery with a bound `:tenant_id`, and `LIMIT` capped at `sql.row_limit`. Then 8.6 (SQL generation with repair retries). Any time, optionally: `.\tasks.ps1 install-ml` and `.\tasks.ps1 install-data`, then `scripts\load_hf_datasets.py --limit 2000` and `scripts\load_sql_examples.py --limit 50`.
+Prompt 8.5, the SQL validator (sqlglot, sqlite dialect): exactly one read-only statement, only catalogued tables, each table reference wrapped in a tenant-filtered subquery with a bound `:tenant_id`, and `LIMIT` capped at `sql.row_limit`. Then 8.6 (SQL generation with repair retries). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.
