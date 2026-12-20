@@ -212,6 +212,21 @@ async def test_index_embeds_one_schema_record_per_table(env: Env) -> None:
     assert "schema:acme:orders" in env.vectors.records
 
 
+async def test_a_full_reindex_removes_cards_of_tables_that_are_gone(env: Env) -> None:
+    gone = replace(
+        (await env.index.records("demo", [await env.catalog.card("demo", "orders")]))[0],
+        id=schema_vector_id("demo", "old_table"),
+    )
+    other_tenant = replace(gone, tenant_id="acme", id=schema_vector_id("acme", "old_table"))
+    await env.vectors.upsert([gone, other_tenant])
+    await env.index.execute("demo", tables=["orders"])  # a partial re-index keeps it
+    assert gone.id in env.vectors.records
+    await env.index.execute("demo")
+    assert gone.id not in env.vectors.records
+    assert len(await env.vectors.list_ids("demo", KnowledgeKind.SCHEMA)) == 8
+    assert other_tenant.id in env.vectors.records
+
+
 async def test_index_job_reports_counts(env: Env) -> None:
     job = IngestionJob(tenant_id="demo", kind="index_schema")
     done = await env.index.handle_job(job, {"tables": ["orders", "payments"]})

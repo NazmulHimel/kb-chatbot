@@ -127,6 +127,13 @@ async def test_delete_ids(seeded: SqliteVecStore) -> None:
     assert "shipping" not in [h.id for h in hits]
 
 
+async def test_list_ids_by_tenant_and_kind(seeded: SqliteVecStore) -> None:
+    assert await seeded.list_ids("t1", KnowledgeKind.CHUNK) == ["bn", "refund", "shipping"]
+    assert await seeded.list_ids("t1", KnowledgeKind.SCHEMA) == ["orders_table"]
+    assert await seeded.list_ids("t2", KnowledgeKind.CHUNK) == ["other"]
+    assert await seeded.list_ids("t2", KnowledgeKind.SCHEMA) == []
+
+
 async def test_dimension_is_validated(vector_store: SqliteVecStore) -> None:
     with pytest.raises(ValidationFailed):
         await vector_store.upsert([record("x", "text", (1.0, 0.0))])

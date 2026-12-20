@@ -258,11 +258,22 @@ class IndexSchema:
             yield
 
     async def execute(self, tenant_id: str, *, tables: Sequence[str] | None = None) -> int:
-        """Re-index the tenant's cards (all, or the named tables); returns how many."""
+        """Re-index the tenant's cards (all, or the named tables); returns how many.
+
+        A full re-index also removes the cards of tables that left the catalog (dropped from
+        the shop database, or no longer tenant-scoped), so search cannot offer them.
+        """
+        removed = 0
         async with self.lock(tenant_id):
             cards = await self._catalog.cards(tenant_id, tables=tables)
-            await self._vectors.upsert(await self.records(tenant_id, cards))
-        log.info("schema.indexed", tenant_id=tenant_id, tables=len(cards))
+            records = await self.records(tenant_id, cards)
+            await self._vectors.upsert(records)
+            if tables is None:
+                keep = {r.id for r in records}
+                stored = await self._vectors.list_ids(tenant_id, KnowledgeKind.SCHEMA)
+                if stale := [i for i in stored if i not in keep]:
+                    removed = await self._vectors.delete_ids(tenant_id, stale)
+        log.info("schema.indexed", tenant_id=tenant_id, tables=len(cards), removed=removed)
         return len(cards)
 
     async def records(self, tenant_id: str, cards: Sequence[TableCard]) -> list[VectorRecord]:

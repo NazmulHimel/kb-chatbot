@@ -94,8 +94,12 @@ class GretelExample:
     complexity: str
 
 
+def gretel_vector_prefix(tenant_id: str) -> str:
+    return f"gretel:{tenant_id}:"
+
+
 def gretel_vector_id(tenant_id: str, example_id: int) -> str:
-    return f"gretel:{tenant_id}:{example_id}"
+    return f"{gretel_vector_prefix(tenant_id)}{example_id}"
 
 
 def gretel_record(
@@ -231,6 +235,7 @@ class SqlExampleImport:
     kept: int = 0  # already there and approved: re-indexed as stored (admin edits stay)
     set_aside: int = 0  # pending or rejected by an admin: left alone and kept out of the index
     gretel: int = 0  # pattern examples indexed
+    gretel_removed: int = 0  # patterns of an earlier load that are no longer selected
 
 
 class ImportSqlExamples:
@@ -263,9 +268,10 @@ class ImportSqlExamples:
         tenant_id: str,
         *,
         seeds: Sequence[ExampleSeed] = (),
-        gretel: Sequence[GretelExample] = (),
+        gretel: Sequence[GretelExample] | None = None,
         force: bool = False,
     ) -> SqlExampleImport:
+        """``gretel`` replaces the tenant's pattern set; None leaves the indexed one alone."""
         if len({s.key for s in seeds}) != len(seeds):
             raise ValidationFailed("Hand-written examples need unique keys")
         index: list[SQLExample] = []
@@ -305,27 +311,40 @@ class ImportSqlExamples:
             else:
                 set_aside.append(current.id)
 
-        texts = [e.question for e in index] + [g.question for g in gretel]
+        patterns_in = list(gretel or ())
+        texts = [e.question for e in index] + [g.question for g in patterns_in]
         vectors = await self._embed(texts)
         own, patterns = vectors[: len(index)], vectors[len(index) :]
         records = [sql_example_record(e, v) for e, v in zip(index, own, strict=True)]
-        records += [gretel_record(tenant_id, g, v) for g, v in zip(gretel, patterns, strict=True)]
+        records += [
+            gretel_record(tenant_id, g, v) for g, v in zip(patterns_in, patterns, strict=True)
+        ]
         if set_aside:
             await self._vectors.delete_ids(tenant_id, set_aside)
         if records:
             await self._vectors.upsert(records)
         for example in save:
             await self._knowledge.save_sql_example(example)
+        removed = 0
+        if gretel is not None:
+            removed = await self._prune_gretel(tenant_id, keep={r.id for r in records})
 
         summary = SqlExampleImport(
             added=added,
             updated=updated,
             kept=len(index) - added - updated,
             set_aside=len(set_aside),
-            gretel=len(gretel),
+            gretel=len(patterns_in),
+            gretel_removed=removed,
         )
         log.info("sql_examples.imported", tenant_id=tenant_id, **asdict(summary))
         return summary
+
+    async def _prune_gretel(self, tenant_id: str, *, keep: set[str]) -> int:
+        prefix = gretel_vector_prefix(tenant_id)
+        stored = await self._vectors.list_ids(tenant_id, KnowledgeKind.SQL_EXAMPLE)
+        stale = [i for i in stored if i.startswith(prefix) and i not in keep]
+        return await self._vectors.delete_ids(tenant_id, stale) if stale else 0
 
     async def _embed(self, texts: Sequence[str]) -> list[list[float]]:
         vectors: list[list[float]] = []

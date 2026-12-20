@@ -202,6 +202,11 @@ class InMemoryVectorStore:
             del self.records[record_id]
         return len(doomed)
 
+    async def list_ids(self, tenant_id: str, kind: KnowledgeKind) -> list[str]:
+        return sorted(
+            r.id for r in self.records.values() if r.tenant_id == tenant_id and r.kind == kind
+        )
+
     def _candidates(self, tenant_id: str, kinds: Sequence[KnowledgeKind]) -> list[VectorRecord]:
         return [r for r in self.records.values() if r.tenant_id == tenant_id and r.kind in kinds]
 

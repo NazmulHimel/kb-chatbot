@@ -25,6 +25,10 @@ class VectorStorePort(Protocol):
         """Delete records by id; return how many were removed."""
         ...
 
+    async def list_ids(self, tenant_id: str, kind: KnowledgeKind) -> list[str]:
+        """Ids of the tenant's records of one kind, sorted (to prune stale ones)."""
+        ...
+
     async def search_vector(
         self,
         query_vec: Sequence[float],

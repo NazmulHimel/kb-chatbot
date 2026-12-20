@@ -203,6 +203,19 @@ class SqliteVecStore:
             )
         )
 
+    async def list_ids(self, tenant_id: str, kind: KnowledgeKind) -> list[str]:
+        """Ids of the tenant's items of one kind, sorted."""
+
+        def query(conn: sqlite3.Connection) -> list[str]:
+            rows = conn.execute(
+                "SELECT item_id FROM vector_items WHERE tenant_id = ? AND kind = ? "
+                "ORDER BY item_id",
+                (tenant_id, kind.value),
+            )
+            return [str(row[0]) for row in rows]
+
+        return await self._run(query)
+
     @staticmethod
     def _delete_where(conn: sqlite3.Connection, where: str, params: Sequence[Any]) -> int:
         with _transaction(conn):

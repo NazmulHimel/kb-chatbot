@@ -97,7 +97,7 @@ def load_rows(dataset: str, *, domains: Sequence[str]) -> tuple[list[dict[str, A
     return [dict(row) for row in kept], sorted({str(d) for d in rows.unique("domain")})
 
 
-async def load(args: argparse.Namespace, gretel: list[GretelExample]) -> int:
+async def load(args: argparse.Namespace, gretel: list[GretelExample] | None) -> int:
     container = await build_container(get_settings())
     try:
         if (db := await container.app_db_status()) != "ok":
@@ -116,7 +116,8 @@ async def load(args: argparse.Namespace, gretel: list[GretelExample]) -> int:
     print(
         f"Done, tenant {args.tenant!r}: hand-written {summary.added} added, "
         f"{summary.updated} reset, {summary.kept} kept, {summary.set_aside} set aside by an "
-        f"admin; {summary.gretel} gretel patterns indexed."
+        f"admin; {summary.gretel} gretel patterns indexed, {summary.gretel_removed} old ones "
+        "removed."
     )
     return 0
 
@@ -124,7 +125,7 @@ async def load(args: argparse.Namespace, gretel: list[GretelExample]) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     configure_logging("WARNING", json=False)
-    gretel: list[GretelExample] = []
+    gretel: list[GretelExample] | None = None  # None: keep the patterns already indexed
     if not args.no_gretel:
         # Before `datasets` is imported, so the download lands in data/hf-cache, not ~/.cache.
         use_hf_home(get_settings())

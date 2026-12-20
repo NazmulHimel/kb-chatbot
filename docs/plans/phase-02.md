@@ -159,7 +159,7 @@ Decisions the user made:
     - **Order on save:** the new card is embedded *before* the annotations are written, so a missing embedding model (503) saves nothing. Then the rows are replaced and the vector upserted.
     - **API:** `GET /admin/schema/tables` (name, description, column count, annotated count), `GET/PUT /admin/schema/tables/{name}` (the card with notes, annotations, samples, sensitive flags and the embedded text), and `POST /admin/schema/index` (202 + `Location`, body `{"tables": [...]}` or empty for all). Like every admin route, unprotected until Prompt 13.
     - **Fixes from the 8.3 check:** indexing and annotation saves hold one lock per tenant (`container.schema_locks`), so a slow re-index can no longer overwrite a card an admin saved meanwhile. `tracking_number` counts as personal data. `POST /admin/schema/index` refuses unknown table names (422) instead of running a job that indexes nothing.
-    - **Left for 8.6:** a card for a table that was later dropped from `shop.db` stays in the vector store. The SQL generator must check schema hits against `SchemaCatalog.tables()` before using them, the same way retrieval drops stale chunks (ADR 0005).
+    - **Stale cards** (updated in the 8.4 check): a full re-index (`index_schema` without tables, also the 24-hourly resync of 10.4) now removes cards of tables that left the catalog, using the new `VectorStorePort.list_ids`. Between a table drop and the next full re-index a card can still be found, so 8.6 must still check schema hits against `SchemaCatalog.tables()`.
 - 8.4 `scripts/load_sql_examples.py`:
   - Takes the gretelai rows whose `domain` matches a retail/e-commerce list (`--limit`) and stores them as vector rows `kind=sql_example` with metadata `origin=gretel`.
   - Adds 20 hand-written shop examples as approved `SQLExample` rows + vectors.
@@ -178,6 +178,9 @@ Decisions the user made:
     - **Idempotent loading:** ids are `uuid5(tenant, key)`. On a rerun, a missing example is added; an approved one is re-indexed as stored, so admin edits stay; one an admin set aside (pending or rejected) is removed from the index and left alone. `--force` resets them all to the shipped text.
     - **Order:** vectors are written before rows. A crash leaves vectors without rows, which 8.6 must skip (ADR 0005), and the next run adds the rows.
     - **For 8.6:** a `sql_example` hit with `origin=tenant` must be looked up in the app DB and used only if approved. This needs a `get_sql_examples(tenant, ids)` port method, like `get_verified_answers`. A hit with `origin=gretel` is shown as a pattern with its own schema, never as SQL for the shop.
+    - **Fixes from the 8.4 check:**
+      - Loading gretel patterns now replaces the tenant's pattern set: patterns of an earlier load that are no longer selected (smaller `--limit`, other `--seed` or `--domains`) are removed. `--no-gretel` leaves the indexed patterns alone.
+      - **Timezone, for 8.5:** the shop data holds naive local times (Bangladesh, UTC+6), but SQLite's `date('now')` is UTC, so near midnight "today" and "last month" can be wrong. The 8.5 validator binds `'now'` to the shop's local time (new `sql.timezone` setting) instead of rewriting the examples.
 - 8.5 `application/sql/validator.py` (sqlglot, sqlite dialect):
   - Allows exactly one statement, and it must be a SELECT (CTEs allowed).
   - Rejects PRAGMA, ATTACH, writes and DDL.

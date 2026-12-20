@@ -295,6 +295,33 @@ async def test_vectors_are_written_before_rows_so_a_rerun_heals() -> None:
     assert set(env.vectors.records) == set(env.knowledge.examples)
 
 
+async def test_a_new_pattern_selection_replaces_the_old_one() -> None:
+    env = Env()
+    first = [
+        p
+        for p in (
+            gretel_example(row(id=i, sql_prompt=f"P{i}?"), domains=["retail"]) for i in range(1, 6)
+        )
+        if p
+    ]
+    await env.use_case.execute("demo", seeds=SEEDS, gretel=first)
+    await env.use_case.execute("acme", gretel=first)
+    summary = await env.use_case.execute("demo", seeds=SEEDS, gretel=first[:2])
+    assert (summary.gretel, summary.gretel_removed) == (2, 3)
+    demo = await env.vectors.list_ids("demo", KnowledgeKind.SQL_EXAMPLE)
+    assert sorted(i for i in demo if i.startswith("gretel:")) == ["gretel:demo:1", "gretel:demo:2"]
+    assert len(demo) == 4  # the two hand-written examples stay
+    assert len(await env.vectors.list_ids("acme", KnowledgeKind.SQL_EXAMPLE)) == 5
+
+
+async def test_without_a_pattern_selection_the_indexed_patterns_stay() -> None:
+    env = Env()
+    await env.use_case.execute("demo", gretel=patterns())
+    summary = await env.use_case.execute("demo", seeds=SEEDS)  # --no-gretel
+    assert (summary.gretel, summary.gretel_removed) == (0, 0)
+    assert gretel_vector_id("demo", 1) in env.vectors.records
+
+
 async def test_embeddings_are_batched() -> None:
     env = Env(batch_size=3)
     await env.use_case.execute("demo", seeds=SEEDS, gretel=patterns() * 2)
