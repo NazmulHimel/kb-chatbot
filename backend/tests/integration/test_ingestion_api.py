@@ -192,12 +192,17 @@ def test_delete_document_removes_it_and_its_vectors(api: TestClient) -> None:
             )
         )
 
+    upload_dir = container.settings.ingestion.upload_dir
+    stored = [p for p in upload_dir.rglob("*") if p.is_file()]
+    assert len(stored) == 1
+
     assert vector_hits() > 0
     response = api.delete(f"/api/v1/documents/{document['id']}")
     assert response.status_code == 204
     assert response.content == b""
     assert api.get("/api/v1/documents").json()["items"] == []
     assert vector_hits() == 0
+    assert not stored[0].exists()  # the uploaded original is gone from the server too
     assert api.delete(f"/api/v1/documents/{document['id']}").status_code == 404
 
 

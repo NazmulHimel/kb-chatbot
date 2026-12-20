@@ -12,18 +12,29 @@ from kbbot.infrastructure.parsing.base import suffix
 
 
 class ParserRegistry:
-    """Picks the first parser that supports a file; rejects unknown types and empty output."""
+    """Picks the parser for a file; rejects unknown types and empty output.
+
+    A known file extension wins over the declared content type: browsers label uploads
+    loosely (``.csv`` as ``text/plain``), so the type only decides when the name has no
+    known extension, as for a web page at ``/help/shipping``.
+    """
 
     def __init__(self, parsers: Sequence[ParserPort]) -> None:
         self._parsers = list(parsers)
 
     def supports(self, filename: str, content_type: str | None = None) -> bool:
-        return any(p.supports(filename, content_type) for p in self._parsers)
+        return self._pick(filename, content_type) is not None
+
+    def _pick(self, filename: str, content_type: str | None) -> ParserPort | None:
+        by_extension = next((p for p in self._parsers if p.supports(filename, None)), None)
+        if by_extension is not None or not content_type:
+            return by_extension
+        return next((p for p in self._parsers if p.supports(filename, content_type)), None)
 
     async def parse(
         self, data: bytes, filename: str, content_type: str | None = None
     ) -> ParsedDocument:
-        parser = next((p for p in self._parsers if p.supports(filename, content_type)), None)
+        parser = self._pick(filename, content_type)
         if parser is None:
             kind = content_type or suffix(filename) or filename
             raise ValidationFailed(f"Unsupported file type: {kind}")

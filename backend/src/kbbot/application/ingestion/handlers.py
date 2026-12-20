@@ -13,10 +13,8 @@ Each handler marks its source ``syncing`` and then ``ready`` or ``failed``.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import replace
-from pathlib import PurePosixPath
 from typing import Any, TypeVar
 from urllib.parse import unquote, urlsplit
 
@@ -29,6 +27,7 @@ from kbbot.application.ingestion.ingest_document import (
     IngestResult,
     IngestStatus,
 )
+from kbbot.application.ingestion.uploads import upload_uri
 from kbbot.core.errors import NotFound, ValidationFailed
 from kbbot.domain.models import IngestionJob, JobCounts, Source, SourceStatus, SourceType, utcnow
 from kbbot.domain.ports import DocumentRepository, FileStorePort, JobHandler, WebFetcherPort
@@ -38,14 +37,7 @@ log = structlog.get_logger(__name__)
 INGEST_UPLOAD = "ingest_upload"
 INGEST_URL = "ingest_url"
 
-_EXTENSION = re.compile(r"^\.[a-z0-9]{1,10}$")
 T = TypeVar("T")
-
-
-def upload_key(tenant_id: str, source_id: str, filename: str) -> str:
-    """Where an upload is stored. The user's file name is kept out of the path entirely."""
-    extension = PurePosixPath(filename.replace("\\", "/")).suffix.lower()
-    return f"{tenant_id}/{source_id}/original{extension if _EXTENSION.match(extension) else ''}"
 
 
 def filename_from_url(url: str) -> str:
@@ -89,7 +81,7 @@ class IngestionHandlers:
                 IngestRequest(
                     tenant_id=job.tenant_id,
                     source_id=source.id,
-                    uri=f"upload://{filename}",
+                    uri=upload_uri(filename),
                     filename=filename,
                     data=data,
                     content_type=_optional_text(payload, "content_type"),

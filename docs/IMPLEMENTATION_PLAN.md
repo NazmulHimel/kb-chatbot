@@ -6,7 +6,7 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 
 - Phase 1, Prompts 1-5: implemented and committed.
 - Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher) and 6.5 (API routes) done; 6.6 (Hugging Face loader) next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 337 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
+- Backend quality gate: Ruff passes, strict MyPy passes, 347 non-slow tests pass, 1 slow test is deselected by default, coverage is 97% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.

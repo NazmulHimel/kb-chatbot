@@ -297,6 +297,23 @@ async def test_fallback_passes_content_type_through() -> None:
     assert primary.calls == 0  # primary does not support text/html, so it is skipped
 
 
+@pytest.mark.parametrize(
+    ("filename", "content_type", "data", "parser"),
+    [
+        ("prices.csv", "text/plain", b"name,price\nRice,85\n", "csv"),  # common browser label
+        ("prices.csv", "application/vnd.ms-excel", b"name,price\nRice,85\n", "csv"),
+        ("faq.md", "application/pdf", b"# FAQ\n\nAnswer.", "markdown"),  # wrong label
+        ("faq.md", "application/octet-stream", b"# FAQ\n\nAnswer.", "markdown"),
+        ("page.php", "text/html", b"<h1>Help</h1><p>Call us.</p>", "html"),  # unknown suffix
+    ],
+)
+async def test_registry_prefers_a_known_extension_over_the_content_type(
+    filename: str, content_type: str, data: bytes, parser: str
+) -> None:
+    doc = await _registry().parse(data, filename, content_type)
+    assert doc.metadata["parser"] == parser
+
+
 async def test_registry_dispatches_by_extension_case_insensitive() -> None:
     doc = await _registry().parse(b"# FAQ\n\nAnswer.", "FAQ.MD")
     assert doc.metadata["parser"] == "markdown"

@@ -14,12 +14,18 @@ from kbbot.application.ingestion.ingest_document import (
     content_hash,
     document_key,
 )
+from kbbot.application.ingestion.uploads import upload_key
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.errors import NotFound, ValidationFailed
 from kbbot.domain.models import Chunk, Document, KnowledgeKind
 from kbbot.infrastructure.parsing.markdown_parser import MarkdownParser
 from kbbot.infrastructure.parsing.registry import ParserRegistry
-from tests.fakes import FakeEmbedder, InMemoryDocumentRepository, InMemoryVectorStore
+from tests.fakes import (
+    FakeEmbedder,
+    InMemoryDocumentRepository,
+    InMemoryFileStore,
+    InMemoryVectorStore,
+)
 
 POLICY = "# Returns\n\nReturn within 7 days.\n\n## Refunds\n\nRefunds take 3 days."
 
@@ -280,6 +286,33 @@ async def test_delete_removes_document_chunks_and_vectors() -> None:
     assert await h.documents.get_document("t1", doomed.document.id) is None
     assert all(r.document_id == kept.document.id for r in h.vectors.records.values())
     assert all(c.document_id == kept.document.id for c in h.documents.chunks.values())
+
+
+async def test_delete_removes_the_stored_upload_but_not_other_files() -> None:
+    h = Harness()
+    upload = await h.ingest(uri="upload://returns.md")
+    page = await h.ingest(uri="https://shop.example/returns")
+    files = InMemoryFileStore()
+    own_key = upload_key("t1", upload.document.source_id, "returns.md")
+    files.files = {own_key: b"original", "t1/other/original.pdf": b"keep"}
+    delete = DeleteDocument(documents=h.documents, vectors=h.vectors, files=files)
+
+    await delete.execute("t1", upload.document.id)
+    assert own_key not in files.files
+    await delete.execute("t1", page.document.id)  # not an upload: no file to touch
+    assert files.files == {"t1/other/original.pdf": b"keep"}
+
+
+async def test_delete_succeeds_when_the_stored_file_cannot_be_removed() -> None:
+    class BrokenFiles(InMemoryFileStore):
+        async def delete(self, key: str) -> None:
+            raise OSError("file in use")
+
+    h = Harness()
+    upload = await h.ingest(uri="upload://returns.md")
+    delete = DeleteDocument(documents=h.documents, vectors=h.vectors, files=BrokenFiles())
+    await delete.execute("t1", upload.document.id)
+    assert await h.documents.get_document("t1", upload.document.id) is None
 
 
 async def test_delete_unknown_or_foreign_document_is_not_found() -> None:

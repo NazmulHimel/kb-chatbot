@@ -9,9 +9,9 @@ from kbbot.application.ingestion.handlers import (
     INGEST_URL,
     IngestionHandlers,
     filename_from_url,
-    upload_key,
 )
 from kbbot.application.ingestion.ingest_document import IngestDocument
+from kbbot.application.ingestion.uploads import upload_key
 from kbbot.core.errors import FetchFailed, NotFound, ValidationFailed
 from kbbot.domain.models import (
     FetchedResource,

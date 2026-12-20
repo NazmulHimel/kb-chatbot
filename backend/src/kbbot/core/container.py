@@ -123,7 +123,10 @@ class Container:
     def delete_document(self) -> DeleteDocument:
         """Delete a document with its chunks and vectors."""
         return DeleteDocument(
-            documents=self.documents, vectors=self.vector_store, locks=self.document_locks
+            documents=self.documents,
+            vectors=self.vector_store,
+            files=self.files,
+            locks=self.document_locks,
         )
 
     @property
@@ -135,12 +138,18 @@ class Container:
             queue=self.job_queue,
             allowed_extensions=self.settings.ingestion.allowed_extensions,
             max_bytes=self.settings.ingestion.max_upload_bytes,
+            locks=self.document_locks,
         )
 
     @property
     def submit_url(self) -> SubmitUrl:
         """Accept a URL and queue its ingestion."""
-        return SubmitUrl(documents=self.documents, fetcher=self.fetcher, queue=self.job_queue)
+        return SubmitUrl(
+            documents=self.documents,
+            fetcher=self.fetcher,
+            queue=self.job_queue,
+            locks=self.document_locks,
+        )
 
     @property
     def ingestion_handlers(self) -> IngestionHandlers:

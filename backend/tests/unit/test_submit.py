@@ -1,9 +1,12 @@
+import asyncio
+
 import pytest
 
-from kbbot.application.ingestion.handlers import INGEST_UPLOAD, INGEST_URL, upload_key
+from kbbot.application.ingestion.handlers import INGEST_UPLOAD, INGEST_URL
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl, clean_filename
+from kbbot.application.ingestion.uploads import upload_key
 from kbbot.core.errors import PayloadTooLarge, ValidationFailed
-from kbbot.domain.models import SourceStatus
+from kbbot.domain.models import Source, SourceStatus
 from tests.fakes import (
     FakeWebFetcher,
     InMemoryDocumentRepository,
@@ -100,3 +103,50 @@ async def test_url_submission_checks_and_reuses_sources() -> None:
     with pytest.raises(ValidationFailed):
         await use_case.execute("t1", url="ftp://shop.example/a")
     assert len(queue.jobs) == 3
+
+
+class YieldingDocuments(InMemoryDocumentRepository):
+    """Reads, then yields before returning, like a query whose result arrives later."""
+
+    async def list_sources(self, tenant_id: str) -> list[Source]:
+        sources = await super().list_sources(tenant_id)
+        await asyncio.sleep(0.01)
+        return sources
+
+
+async def test_double_submit_of_a_new_file_creates_one_source() -> None:
+    documents, queue = YieldingDocuments(), InMemoryJobQueue()
+    use_case = SubmitUpload(
+        documents=documents,
+        files=InMemoryFileStore(),
+        queue=queue,
+        allowed_extensions=[".md"],
+        max_bytes=100,
+    )
+    a, b = await asyncio.gather(
+        use_case.execute("t1", filename="a.md", data=b"one"),
+        use_case.execute("t1", filename="a.md", data=b"two"),
+    )
+    assert a.source.id == b.source.id
+    assert len(documents.sources) == 1
+    assert len(queue.jobs) == 2  # both uploads are still ingested, in order
+
+
+async def test_double_submit_of_a_new_url_creates_one_source() -> None:
+    documents = YieldingDocuments()
+    use_case = SubmitUrl(documents=documents, fetcher=FakeWebFetcher(), queue=InMemoryJobQueue())
+    a, b = await asyncio.gather(
+        use_case.execute("t1", url="https://shop.example/a"),
+        use_case.execute("t1", url="https://shop.example/a"),
+    )
+    assert a.source.id == b.source.id
+    assert len(documents.sources) == 1
+
+
+async def test_blank_name_keeps_the_existing_url_label() -> None:
+    use_case = SubmitUrl(
+        documents=InMemoryDocumentRepository(), fetcher=FakeWebFetcher(), queue=InMemoryJobQueue()
+    )
+    await use_case.execute("t1", url="https://shop.example/a", name="FAQ page")
+    again = await use_case.execute("t1", url="https://shop.example/a", name="   ")
+    assert again.source.name == "FAQ page"
