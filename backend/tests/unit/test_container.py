@@ -1,3 +1,7 @@
+import sys
+
+import pytest
+
 from kbbot.core.config import LLMSettings, RagSettings, Settings
 from kbbot.core.container import build_container, build_llm, build_reranker
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
@@ -56,12 +60,17 @@ def test_parser_uses_docling_only_when_installed_and_enabled(settings: Settings)
         assert type(parser._parsers[0]) is expected_pdf_parser, name
 
 
-async def test_pdf_still_parses_when_docling_fails(settings: Settings) -> None:
+async def test_pdf_still_parses_when_docling_fails(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from kbbot.core.container import build_parser
     from tests.documents import make_pdf
 
-    # docling is not installed in the test venv, so the docling import fails at parse time
-    # and the FallbackParser must hand the file to pypdf.
+    # Make the docling import fail at parse time, installed or not (a real run would download
+    # its layout models): the FallbackParser must hand the file to pypdf.
+    for name in [m for m in sys.modules if m.startswith("docling.")]:
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.setitem(sys.modules, "docling", None)
     parser = build_parser(settings, docling_installed=True)
     document = await parser.parse(make_pdf([["Cash on delivery"]]), "cod.pdf")
     assert document.metadata["parser"] == "pypdf"

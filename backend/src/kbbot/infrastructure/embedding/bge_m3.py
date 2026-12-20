@@ -21,7 +21,16 @@ log = structlog.get_logger(__name__)
 class EncoderModel(Protocol):
     """The part of ``SentenceTransformer`` this adapter uses."""
 
-    def encode(self, sentences: list[str], **kwargs: Any) -> Any: ...
+    def encode(
+        self,
+        inputs: list[str],
+        /,
+        *,
+        batch_size: int,
+        normalize_embeddings: bool,
+        convert_to_numpy: bool,
+        show_progress_bar: bool,
+    ) -> Any: ...
 
 
 ModelFactory = Callable[[str, str, str], EncoderModel]

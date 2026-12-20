@@ -22,7 +22,7 @@ log = structlog.get_logger(__name__)
 class CrossEncoderModel(Protocol):
     """The part of ``sentence_transformers.CrossEncoder`` this adapter uses."""
 
-    def predict(self, sentences: list[tuple[str, str]], **kwargs: Any) -> Any: ...
+    def predict(self, inputs: list[tuple[str, str]], /, **kwargs: Any) -> Any: ...
 
 
 CrossEncoderFactory = Callable[[str, str, str], CrossEncoderModel]
