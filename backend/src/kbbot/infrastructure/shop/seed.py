@@ -717,7 +717,11 @@ def seed_shop_database(
         building.unlink(missing_ok=True)
         raise
     connection.close()
-    os.replace(building, path)
+    try:
+        os.replace(building, path)  # fails on Windows while another process has the file open
+    except OSError:
+        building.unlink(missing_ok=True)
+        raise
     return counts
 
 
@@ -731,10 +735,19 @@ def row_counts(connection: sqlite3.Connection) -> dict[str, dict[str, int]]:
     return counts
 
 
+def readonly_uri(path: Path) -> str:
+    """``file:`` URI that opens ``path`` read-only.
+
+    ``as_uri`` percent-encodes the path: a raw ``#`` or ``?`` in a folder name would
+    otherwise end the file name and open a different file.
+    """
+    return f"{path.resolve().as_uri()}?mode=ro"
+
+
 def connect_readonly(path: Path) -> sqlite3.Connection:
     """Open the shop database read-only (``mode=ro``): writes fail with ``OperationalError``."""
     if not path.exists():
         raise FileNotFoundError(path)
-    connection = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    connection = sqlite3.connect(readonly_uri(path), uri=True)
     connection.execute("PRAGMA query_only = ON")
     return connection

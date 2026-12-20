@@ -41,11 +41,6 @@ class DatabaseSettings(BaseModel):
     shop_db_path: Path = DATA_DIR / "shop.db"
     echo: bool = False
 
-    @property
-    def shop_db_url(self) -> str:
-        """SQLAlchemy URL that opens the shop database in SQLite read-only mode."""
-        return f"sqlite+aiosqlite:///file:{self.shop_db_path.as_posix()}?mode=ro&uri=true"
-
 
 class VectorSettings(BaseModel):
     """sqlite-vec vector store."""

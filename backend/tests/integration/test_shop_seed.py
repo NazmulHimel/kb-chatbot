@@ -9,6 +9,7 @@ from types import ModuleType
 
 import pytest
 
+from kbbot.infrastructure.shop import seed as seed_module
 from kbbot.infrastructure.shop.seed import (
     DEFAULT_TENANTS,
     ORDER_STATUSES,
@@ -251,6 +252,35 @@ def test_a_failed_run_leaves_no_file(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at most"):
         seed_shop_database(path, tenants={"demo": Volumes(5, 10_000, 5)}, today=TODAY)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_locked_target_keeps_the_old_file_and_leaves_no_leftovers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows the final move fails while the API still has shop.db open."""
+    path = tmp_path / "shop.db"
+    seed_shop_database(path, tenants={"demo": Volumes(5, 5, 5)}, today=TODAY)
+    before = dump(path)
+
+    def locked(src: object, dst: object) -> None:
+        raise PermissionError("The process cannot access the file")
+
+    monkeypatch.setattr(seed_module.os, "replace", locked)
+    with pytest.raises(PermissionError):
+        seed_shop_database(path, tenants={"demo": Volumes(7, 5, 5)}, today=TODAY, overwrite=True)
+    assert dump(path) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["shop.db"]
+
+
+@pytest.mark.parametrize("folder", ["with space", "a#b", "50%off", "x&y=z"])
+def test_read_only_uri_survives_special_characters(tmp_path: Path, folder: str) -> None:
+    path = tmp_path / folder / "shop.db"
+    seed_shop_database(path, tenants={"demo": Volumes(3, 3, 4)}, today=TODAY)
+    connection = connect_readonly(path)
+    try:
+        assert one(connection, "SELECT count(*) FROM orders") == 4
+    finally:
+        connection.close()
 
 
 @pytest.mark.parametrize(
