@@ -46,6 +46,7 @@ data = [
   "faker>=33.0",
 ]
 dev = [
+  "faker>=33.0",  # the shop seed script and its tests
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "pytest-cov>=6.0",

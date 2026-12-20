@@ -32,6 +32,14 @@ an optional extra, so the first install stays small. Models download to `data/hf
 .\tasks.ps1 install-data   # pip install -e ".[dev,data]" (Hugging Face datasets, Faker)
 ```
 
+### Demo shop database
+
+Text-to-SQL answers questions from a read-only shop database. Create `data/shop.db`: tenant `demo` gets 500 customers, 200 products and 3,000 orders over 18 months, with BDT prices. Tenant `acme` gets a tiny shop. Faker comes with `.\tasks.ps1 install`. The script refuses to replace an existing file unless you pass `--force`:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\seed_shop_db.py   # --help for --seed, --today, --force
+```
+
 ### Demo knowledge base
 
 With both extras installed and the database migrated, load the Bitext customer-support

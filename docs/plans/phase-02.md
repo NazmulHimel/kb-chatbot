@@ -105,7 +105,25 @@ Decisions the user made:
 
 ## Prompt 8 — Shop DB + Text-to-SQL
 
-- 8.1 `scripts/seed_shop_db.py` (Faker, seeded RNG): builds the 8 tables with tenant_id and indexes. Tenant `demo` gets the full volumes (500 customers / 200 products / 3,000 orders over 18 months, BDT prices). Tenant `acme` gets a tiny dataset so tenant isolation is testable.
+- 8.1 `scripts/seed_shop_db.py` (Faker, seeded RNG): builds the 8 tables with tenant_id and indexes. Tenant `demo` gets the full volumes (500 customers / 200 products / 3,000 orders over 18 months, BDT prices). Tenant `acme` gets a tiny dataset so tenant isolation is testable. ✅ *Done, with these choices:*
+  - **Where the code lives:** the schema and generator are in `infrastructure/shop/seed.py` (`seed_shop_database`, `connect_readonly`, `row_counts`), so they are type-checked and the 8.2–8.6 tests can seed a temp `shop.db`. The script only parses arguments: `--path`, `--seed`, `--today`, `--months` and `--force`.
+  - **Faker is a dev dependency now** (it is still in `data`), so the tests run after a plain `install`.
+  - **Bangladeshi reference data:** Faker drives the randomness (dates, tracking codes). Names, cities and areas, couriers (Pathao, RedX, Steadfast, Sundarban), payment methods (COD, bKash, Nagad, card, bank) and an 8-category catalog come from lists in the module.
+  - **Schema:** 8 tables. Every table has `tenant_id NOT NULL` and an index that starts with it.
+    - Integer ids are unique across tenants, so joins on ids never mix tenants.
+    - `order_number` (`ORD-100001`…) repeats across tenants on purpose: it is a tenant-isolation trap for 8.5 and 9.3.
+    - Money is BDT whole taka; times are `YYYY-MM-DD HH:MM:SS` text.
+    - The column comments in the DDL (`-- BDT`, status values) are kept in `sqlite_master`, so `get_schema` in 8.2 can show them to the LLM.
+  - **Consistency:**
+    - Each order follows one timeline, and its status is that timeline at `now` (18:00 on `--today`).
+    - Shipments exist only once an order has shipped; delivered orders have a past `delivered_at`.
+    - Cash on delivery is paid at delivery. A cancelled prepaid order is failed or refunded.
+    - A return follows a delivery; the order becomes `returned` only once the return is accepted.
+    - `total = subtotal - discount + shipping_fee` (60 BDT inside Dhaka, 120 outside, free from 5,000), and one payment per order equals the total.
+    - The integration tests check all of these rules with SQL.
+  - **Realism:** popularity is damped by price, so the average order is about 2,400 BDT (groceries sell most often, electronics bring the most revenue), and order volume grows over the 18 months.
+  - **Safe writes:** the database is built in a `.building` file and moved into place, so a failed run leaves nothing behind. An existing file is kept unless `overwrite`/`--force`. `connect_readonly()` uses `mode=ro` plus `query_only`, and works with spaces in the path.
+  - **Run:** `data/shop.db` was created in this step (demo 3,000 orders, acme 60). Same `--seed` and `--today` give the same data.
 - 8.2 `infrastructure/shop/sqlite_shop_db.py` (`ShopDatabasePort`):
   - Opens `file:…?mode=ro` with `PRAGMA query_only=ON`.
   - A `set_progress_handler` deadline enforces `timeout_s`.
