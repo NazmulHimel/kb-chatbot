@@ -163,6 +163,21 @@ Decisions the user made:
 - 8.4 `scripts/load_sql_examples.py`:
   - Takes the gretelai rows whose `domain` matches a retail/e-commerce list (`--limit`) and stores them as vector rows `kind=sql_example` with metadata `origin=gretel`.
   - Adds 20 hand-written shop examples as approved `SQLExample` rows + vectors.
+  - ✅ *Done, with these additions:*
+    - **Where the code lives:** `application/sql/examples.py` (record builders, gretel selection, the `ImportSqlExamples` use case, `container.import_sql_examples`). The 20 examples are in `infrastructure/shop/examples.py`, next to the schema they query. The script only parses arguments: `--tenant`, `--limit` (default 100), `--domains`, `--seed`, `--no-gretel` (no `datasets` needed) and `--force`.
+    - **Gretel domains:** the dataset's 100 domains include no e-commerce one. The default list is `retail`, `fashion retail`, `fashion`, `logistics` and `beauty industry`. If nothing matches, the script prints every domain.
+    - **Gretel filter:** keeps only "analytics and reporting" and "data retrieval" tasks with one `SELECT`/`WITH` statement. It drops SQL that uses other dialects' functions (`YEAR()`, `EXTRACT`, `DATE_SUB`, `INTERVAL`, `DATEPART`, `TOP n`, `::`, `ILIKE`, ...), since the model would copy them. Only the `CREATE` statements of `sql_context` are kept, at most 2,000 characters. On 100 real `retail` rows, 83 pass.
+    - **Gretel selection:** takes the SQL complexities in turn, so 50 examples are not mostly "basic SQL". The result depends only on the seed (not row order), and a larger `--limit` keeps every example of a smaller one. Vector ids are `gretel:<tenant>:<row id>`, with metadata `origin=gretel` plus question, sql, context, domain and complexity. **No app DB rows:** they are patterns over foreign schemas.
+    - **Hand-written examples:** these follow fixed rules, checked by tests:
+      - SQLite date functions only, and no `tenant_id` (8.5 adds it).
+      - Revenue leaves out cancelled and returned orders.
+      - No personal data in the output.
+      - Periods are past months or the last N days.
+      - 3 of the 20 are in Bangla.
+      - Each one runs through the read-only adapter on a freshly seeded shop and returns rows.
+    - **Idempotent loading:** ids are `uuid5(tenant, key)`. On a rerun, a missing example is added; an approved one is re-indexed as stored, so admin edits stay; one an admin set aside (pending or rejected) is removed from the index and left alone. `--force` resets them all to the shipped text.
+    - **Order:** vectors are written before rows. A crash leaves vectors without rows, which 8.6 must skip (ADR 0005), and the next run adds the rows.
+    - **For 8.6:** a `sql_example` hit with `origin=tenant` must be looked up in the app DB and used only if approved. This needs a `get_sql_examples(tenant, ids)` port method, like `get_verified_answers`. A hit with `origin=gretel` is shown as a pattern with its own schema, never as SQL for the shop.
 - 8.5 `application/sql/validator.py` (sqlglot, sqlite dialect):
   - Allows exactly one statement, and it must be a SELECT (CTEs allowed).
   - Rejects PRAGMA, ATTACH, writes and DDL.

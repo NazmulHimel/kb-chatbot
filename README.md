@@ -40,6 +40,16 @@ Text-to-SQL answers questions from a read-only shop database. Create `data/shop.
 .\.venv\Scripts\python.exe scripts\seed_shop_db.py   # --help for --seed, --today, --force
 ```
 
+Then load the few-shot SQL examples: 20 hand-written ones for the shop schema, plus query
+patterns from the gretelai/synthetic_text_to_sql dataset (retail-like domains, SQLite-compatible
+queries only). This needs the ml extra and a migrated database, plus the data extra unless you
+pass `--no-gretel`. Running it again is safe, and examples an admin edited or rejected are left
+as they are:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\load_sql_examples.py --limit 50   # --help for options
+```
+
 ### Demo knowledge base
 
 With both extras installed and the database migrated, load the Bitext customer-support

@@ -16,6 +16,7 @@ from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
 from kbbot.application.retrieval.retrieve import Retrieve
+from kbbot.application.sql.examples import ImportSqlExamples
 from kbbot.application.sql.schema_catalog import (
     INDEX_SCHEMA,
     AnnotateTable,
@@ -187,6 +188,16 @@ class Container:
     def import_faq_documents(self) -> ImportFaqDocuments:
         """Ingest FAQ documents built from a dataset (scripts/load_hf_datasets.py)."""
         return ImportFaqDocuments(documents=self.documents, ingest=lambda: self.ingest_document)
+
+    @property
+    def import_sql_examples(self) -> ImportSqlExamples:
+        """Hand-written and gretel few-shot SQL examples (scripts/load_sql_examples.py)."""
+        return ImportSqlExamples(
+            knowledge=self.knowledge,
+            embedder=self.embedder,
+            vectors=self.vector_store,
+            batch_size=self.settings.embedding.batch_size,
+        )
 
     @property
     def ingestion_handlers(self) -> IngestionHandlers:
