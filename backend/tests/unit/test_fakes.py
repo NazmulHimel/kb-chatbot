@@ -97,14 +97,14 @@ async def test_vector_store_tenant_isolation_and_delete() -> None:
 
 async def test_reranker_orders_by_overlap() -> None:
     def candidate(text: str) -> RetrievedChunk:
-        return RetrievedChunk(
-            chunk=Chunk(tenant_id="t", document_id="d", text=text, position=0), score=0.0
+        return RetrievedChunk.from_chunk(
+            Chunk(tenant_id="t", document_id="d", text=text, position=0), score=0.0
         )
 
     ranked = await FakeReranker().rerank(
         "return policy", [candidate("shipping"), candidate("return policy")], top_n=1
     )
-    assert [r.chunk.text for r in ranked] == ["return policy"]
+    assert [r.text for r in ranked] == ["return policy"]
 
 
 async def test_document_repository_roundtrip() -> None:

@@ -90,7 +90,7 @@ class BgeReranker:
         if not candidates or top_n <= 0:
             return []
         started = time.perf_counter()
-        scores = await asyncio.to_thread(self._score, query, [c.chunk.text for c in candidates])
+        scores = await asyncio.to_thread(self._score, query, [c.text for c in candidates])
         ranked = sorted(
             (replace(c, score=s) for c, s in zip(candidates, scores, strict=True)),
             key=lambda c: c.score,

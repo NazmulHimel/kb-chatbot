@@ -162,8 +162,7 @@ class FakeReranker:
     ) -> list[RetrievedChunk]:
         query_tokens = set(tokens(query))
         scored = [
-            replace(c, score=float(len(query_tokens & set(tokens(c.chunk.text)))))
-            for c in candidates
+            replace(c, score=float(len(query_tokens & set(tokens(c.text))))) for c in candidates
         ]
         scored.sort(key=lambda c: c.score, reverse=True)
         return scored[:top_n]

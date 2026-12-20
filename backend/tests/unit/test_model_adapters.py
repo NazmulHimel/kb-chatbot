@@ -106,8 +106,8 @@ def test_device_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def candidate(text: str, score: float = 0.0) -> RetrievedChunk:
-    return RetrievedChunk(
-        chunk=Chunk(tenant_id="t", document_id="d", text=text, position=0), score=score
+    return RetrievedChunk.from_chunk(
+        Chunk(tenant_id="t", document_id="d", text=text, position=0), score=score
     )
 
 
@@ -124,7 +124,7 @@ async def test_bge_reranker_orders_by_cross_encoder_score(tmp_path: Path) -> Non
         [candidate("shipping times"), candidate("refund policy: 7 days"), candidate("refund")],
         top_n=2,
     )
-    assert [c.chunk.text for c in ranked] == ["refund policy: 7 days", "refund"]
+    assert [c.text for c in ranked] == ["refund policy: 7 days", "refund"]
     assert ranked[0].score == 3.0
     assert factory.loads[0][0] == "BAAI/bge-reranker-v2-m3"
     assert await reranker.rerank("q", [], top_n=3) == []

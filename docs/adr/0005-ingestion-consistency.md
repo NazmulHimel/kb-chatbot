@@ -58,8 +58,10 @@ otherwise both see "no document yet" and create two.
   chunks of a document (milliseconds in practice).
 - **Known gaps:**
   - If step 2 fails for a *brand-new* document and the rollback in step 2 also fails, its
-    vectors remain under a document id that was never stored. Retrieval (Prompt 7) must drop
-    hits whose document no longer exists.
+    vectors remain under a document id that was never stored. Retrieval drops them: since
+    Prompt 7.2, `Retrieve` resolves every chunk hit against the app DB (`get_chunks`) and
+    discards hits without a row (logged as `retrieve.stale_hits_dropped`). The orphans still
+    take up space until the document is ingested again.
   - The lock only covers one process. Running several API workers against the same SQLite
     files is not supported: the unique index still prevents duplicate documents, but parallel
     ingests then fail instead of waiting.

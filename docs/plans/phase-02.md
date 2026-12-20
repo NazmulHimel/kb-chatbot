@@ -83,6 +83,20 @@ Decisions the user made:
 
   Each step is wrapped in `core.logging.log_step`. Tests with fakes: RRF order, tenant isolation, verified short-circuit, empty result.
 
+  ✅ *Done, with these changes:*
+  - **`RetrievedChunk` is self-contained** (`id, text, score, kind, document_id?, title, uri, metadata, from_verified`, plus `RetrievedChunk.from_chunk`). It no longer wraps a `Chunk`, because a verified answer has no document. The reranker adapters and fakes were updated.
+  - **Verified answers in the vector store** (`application/retrieval/verified.py`):
+    - The indexed text is the **question**, so the cosine score means "same question?". The answer goes in metadata.
+    - `verified_answer_record()` writes a record and `retrieved_verified_answer()` reads one back. 10.2 must use them.
+    - The reranker and the answer prompt see `Question: …\nAnswer: …`.
+  - **Searches run in parallel:** embedding plus vector search runs at the same time as keyword search, in an `asyncio.TaskGroup`. If one fails, the other is cancelled, and the *original* error is re-raised. A plain `ExceptionGroup` would turn the 503 "install-ml" error into a 500.
+  - **Fusion:** RRF keeps the best `top_k`, and vector wins ties.
+  - **Chunk hits are resolved against the app DB** (`get_chunks`, tenant-scoped). Hits with no chunk row are dropped and logged as `retrieve.stale_hits_dropped` (closes the ADR 0005 gap). This also drops a hit if a store ever leaked another tenant's id. The text comes from the DB row; title and uri come from the vector metadata.
+  - **Verified short-circuit:** the most similar verified answer, by raw cosine from vector search, goes first if it is ≥ the threshold, even when a chunk is more similar. It takes one of the `top_n` slots and is not repeated below. Its `score` is the cosine.
+  - **API:** `Retrieve.execute(tenant_id, question, *, top_n=None)`. A blank question or `top_n=0` returns `[]` without calling the embedder. `container.retrieve` is wired from `settings.rag`.
+  - **Integration test over the real SQLite stores:** BM25-only matches, a deleted document never comes back, and the verified short-circuit works.
+  - **Follow-up:** FTS5 does not stem, so "refund" doesn't match "refunds". Consider the `porter` tokenizer wrapper for English in the vector store; it leaves Bangla tokens alone. Not done here.
+
 ## Prompt 8 — Shop DB + Text-to-SQL
 
 - 8.1 `scripts/seed_shop_db.py` (Faker, seeded RNG): builds the 8 tables with tenant_id and indexes. Tenant `demo` gets the full volumes (500 customers / 200 products / 3,000 orders over 18 months, BDT prices). Tenant `acme` gets a tiny dataset so tenant isolation is testable.

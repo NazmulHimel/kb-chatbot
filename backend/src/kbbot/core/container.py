@@ -15,6 +15,7 @@ from kbbot.application.ingestion.faq import ImportFaqDocuments
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
+from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob
@@ -118,6 +119,21 @@ class Container:
             documents=self.documents,
             embed_batch_size=self.settings.embedding.batch_size,
             locks=self.document_locks,
+        )
+
+    @property
+    def retrieve(self) -> Retrieve:
+        """Hybrid search + fusion + re-ranking + verified answers for one question."""
+        rag = self.settings.rag
+        return Retrieve(
+            embedder=self.embedder,
+            vectors=self.vector_store,
+            documents=self.documents,
+            reranker=self.reranker,
+            top_k=rag.top_k,
+            rerank_top_n=rag.rerank_top_n,
+            rrf_k=rag.rrf_k,
+            verified_threshold=rag.verified_answer_threshold,
         )
 
     @property

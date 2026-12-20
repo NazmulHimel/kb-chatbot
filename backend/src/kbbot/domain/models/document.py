@@ -46,11 +46,37 @@ class Chunk:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RetrievedChunk:
-    """A chunk (or other knowledge item) returned by retrieval, with its score."""
+    """A knowledge item returned by retrieval (a document chunk or a verified answer).
 
-    chunk: Chunk
+    ``id`` is the chunk id or the verified answer id; ``document_id`` is set for chunks only.
+    ``score`` is the final ranking score (re-ranker score, or the fused rank score when no
+    re-ranker runs): compare it only within one result list. ``title`` and ``uri`` are for
+    citations.
+    """
+
+    id: str
+    text: str
     score: float
     kind: KnowledgeKind = KnowledgeKind.CHUNK
-    from_verified: bool = False
+    document_id: str | None = None
     title: str | None = None
     uri: str | None = None
+    metadata: Metadata = field(default_factory=freeze)
+    from_verified: bool = False
+
+    def __post_init__(self) -> None:
+        require(bool(self.id), "RetrievedChunk needs an id")
+
+    @classmethod
+    def from_chunk(
+        cls, chunk: Chunk, *, score: float, title: str | None = None, uri: str | None = None
+    ) -> RetrievedChunk:
+        return cls(
+            id=chunk.id,
+            text=chunk.text,
+            score=score,
+            document_id=chunk.document_id,
+            title=title,
+            uri=uri,
+            metadata=chunk.metadata,
+        )
