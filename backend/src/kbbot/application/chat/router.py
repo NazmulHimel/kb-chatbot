@@ -9,9 +9,9 @@ have to return an item?" is a policy question. So:
 * **small talk:** the whole message is a greeting, thanks or goodbye.
 * **order lookup:** an order number, with nothing else or with status words ("where is").
 * **aggregate:** a counting or ranking word together with a shop entity ("how many orders").
-* The two data rules do not fire if the message also has policy or personal wording ("can I",
-  "how do I", "allowed", "my", "fee") or asks several questions: it may need the documents,
-  or both sources, and that is for the model to judge.
+* The two data rules do not fire if the message also has policy wording ("can I", "how do I",
+  "allowed", "fee", "you") or asks several questions: it may need the documents, or both
+  sources, and that is for the model to judge. "My" also stops the aggregate rule.
 
 If the model fails, the question goes to the documents (``rag``), which need no model to
 search and say so when they have no answer.
@@ -58,12 +58,15 @@ _ENTITY = fold_pattern(
 )
 _POLICY = fold_pattern(
     r"\b(can|could|may|should|must|allowed|need|needed|require[ds]?|limit|maximum|minimum|policy"
-    r"|policies|rules?|free|eligible|qualify|delivery times?|fees?|charges?|costs?|warranty"
+    r"|policies|rules?|free|eligible|qualify|options?|time|ratings?|quality|but|you|your|fees?|charges?|costs?|warranty"
     r"|why|explain|days?|hours?|per"
-    r"|how (do|does|to|long)|(do|does|did|am|have|will) (i|you)|i|my|mine|me to)\b"
+    r"|how (do|does|to|long)|(do|does|did|am|have|will) i)\b"
     r"|দিনের মধ্যে|কত ?দিন|কতক্ষণ|কত সময়|সময় লাগ|লাগে|লাগবে|নিয়ম|নীতি|শর্ত|কিভাবে|কীভাবে|কেন"
-    r"|করা যায়|করা যাবে|দেওয়া যায়|দেওয়া যাবে|পারি|পারব|চার্জ|ফি |খরচ|দাম|মূল্য|আমার|আমি"
+    r"|করা যায়|করা যাবে|দেওয়া যায়|দেওয়া যাবে|পারি|পারব|চার্জ|ফি |খরচ|দাম|মূল্য"
+    r"|ফ্রি|উপায়|দিতে হবে|দিতে হয়|কিন্তু"
 )
+# The database cannot tell who is asking, so "my" only fits a lookup by order number.
+_PERSONAL = fold_pattern(r"\b(i|my|mine)\b|আমার|আমি")
 # "in the last 90 days" is a period, not a policy ("within 7 days").
 _PERIOD = fold_pattern(
     r"\b(last|past|previous) (\d+ )?(days?|hours?)\b|(গত|শেষ) \d+ ?(দিনের|দিনে|ঘণ্টায়)"
@@ -97,7 +100,7 @@ def route_by_rule(question: str) -> tuple[Route, str] | None:
         rest = _PUNCTUATION.sub(" ", text[: order.start()] + " " + text[order.end() :]).strip()
         lookup = not rest or (_ORDER_STATUS.search(rest) and not _ORDER_ACTION.search(rest))
         return (Route.SQL, "order_number") if lookup else None
-    if _AGGREGATE.search(text) and _ENTITY.search(text):
+    if _AGGREGATE.search(text) and _ENTITY.search(text) and not _PERSONAL.search(text):
         return Route.SQL, "aggregate"
     return None
 

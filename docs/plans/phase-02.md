@@ -279,8 +279,9 @@ Decisions the user made:
     - The two data rules do not fire on policy or personal wording ("can I", "allowed", "free", "my", "নিয়ম", "লাগে") or several questions. Periods such as "last 90 days" are not policy wording.
   - **Model:** `route.v1` describes the four routes and the shop tables. The question is quoted as data (`route_input.v1`). An order question without a number is `rag`, because the database cannot tell who is asking. When unsure it chooses `rag`.
   - **Model errors** fall back to `rag`.
+  - **Fixes from the 9.3 check:** "payment options", "processing time", "refund time", "free delivery" (also "ফ্রি") and "you work with" no longer count as data questions, nor does an order number followed by "but …". "Where is my order ORD-100001?" is now settled by the rule: "my" only stops the aggregate rule.
   - **Shared folding:** `fold` and `fold_pattern` moved from the guardrails to `application/chat/text.py`.
-  - **Tests:** 17 questions settled by a rule without a model call, 30 with a misleading keyword left to the model, and no shop example (8.4) sent anywhere but `sql` by a rule (13 of 20 need no model call). Removing the policy check, the entity requirement, the period exception, the order-action check or the fallback makes tests fail.
+  - **Tests:** 19 questions settled by a rule without a model call, 40 with a misleading keyword left to the model, and no shop example (8.4) sent anywhere but `sql` by a rule (12 of 20 need no model call). Removing the policy check, the entity requirement, the period exception, the order-action check or the fallback makes tests fail.
   - **Tried with the real model** (gpt-oss-120b on Groq, 12 questions in English, Bangla and Banglish): 10 routed by the model and 1 by a rule, all as expected, in about 0.4–0.8 s each after the first. The last call was rate limited and fell back to `rag`.
 - 9.4 `application/chat/answer_question.py`:
   - Flow: guardrails → load/create conversation → rewrite → route → retrieve and/or generate_sql (hybrid = both, concurrently) → prompt `answer.v1` (context only, "I don't know" in the user's language, `[n]` citations) → stream.
