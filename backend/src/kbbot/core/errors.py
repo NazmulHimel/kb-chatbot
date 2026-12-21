@@ -29,6 +29,12 @@ class ValidationFailed(DomainError):  # noqa: N818
     code = "validation-failed"
 
 
+class Conflict(DomainError):  # noqa: N818
+    """The object changed since the caller read it."""
+
+    code = "conflict"
+
+
 class PayloadTooLarge(ValidationFailed):
     """An upload or download is bigger than the configured limit."""
 

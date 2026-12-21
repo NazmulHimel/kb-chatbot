@@ -183,7 +183,9 @@ def _follow(item: LearnedItem, lesson: Lesson | None, approvals: int) -> Learned
     """The pending ``item`` with the text of ``lesson`` (unchanged without one)."""
     if lesson is None or lesson.message_id == item.source_message_id:
         return replace(item, approvals=approvals)
-    now = utcnow()
+    text = item.answer if isinstance(item, VerifiedAnswer) else item.sql
+    same = (item.question, text) == (lesson.question, lesson.text)
+    updated_at = item.updated_at if same else utcnow()
     if isinstance(item, VerifiedAnswer):
         return replace(
             item,
@@ -191,7 +193,7 @@ def _follow(item: LearnedItem, lesson: Lesson | None, approvals: int) -> Learned
             answer=lesson.text,
             source_message_id=lesson.message_id,
             approvals=approvals,
-            updated_at=now,
+            updated_at=updated_at,
         )
     return replace(
         item,
@@ -199,5 +201,5 @@ def _follow(item: LearnedItem, lesson: Lesson | None, approvals: int) -> Learned
         sql=lesson.text,
         source_message_id=lesson.message_id,
         approvals=approvals,
-        updated_at=now,
+        updated_at=updated_at,
     )

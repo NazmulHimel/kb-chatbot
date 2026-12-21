@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query
 
 from kbbot.api.deps import ContainerDep, TenantDep
 from kbbot.api.schemas.knowledge import (
+    ApproveRequest,
     SQLExampleEdit,
     SQLExampleList,
     SQLExampleOut,
@@ -45,11 +46,15 @@ async def list_verified_answers(
 
 @router.post("/verified-answers/{item_id}/approve", response_model=VerifiedAnswerOut)
 async def approve_verified_answer(
-    item_id: str, container: ContainerDep, tenant_id: TenantDep
+    item_id: str,
+    container: ContainerDep,
+    tenant_id: TenantDep,
+    body: ApproveRequest | None = None,
 ) -> VerifiedAnswerOut:
     """Use the answer for similar questions from now on."""
+    seen = body.updated_at if body else None
     return VerifiedAnswerOut.of(
-        await container.review_knowledge.approve(tenant_id, ANSWER, item_id)
+        await container.review_knowledge.approve(tenant_id, ANSWER, item_id, seen=seen)
     )
 
 
@@ -89,11 +94,17 @@ async def list_sql_examples(
 
 @router.post("/sql-examples/{item_id}/approve", response_model=SQLExampleOut)
 async def approve_sql_example(
-    item_id: str, container: ContainerDep, tenant_id: TenantDep
+    item_id: str,
+    container: ContainerDep,
+    tenant_id: TenantDep,
+    body: ApproveRequest | None = None,
 ) -> SQLExampleOut:
     """Show the query to the SQL model from now on. It is test-run first: 400 if it breaks a
     safety rule, 422 if it does not run."""
-    return SQLExampleOut.of(await container.review_knowledge.approve(tenant_id, EXAMPLE, item_id))
+    seen = body.updated_at if body else None
+    return SQLExampleOut.of(
+        await container.review_knowledge.approve(tenant_id, EXAMPLE, item_id, seen=seen)
+    )
 
 
 @router.post("/sql-examples/{item_id}/reject", response_model=SQLExampleOut)

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from kbbot.core.error_handlers import PROBLEM_JSON, register_exception_handlers
 from kbbot.core.errors import (
+    Conflict,
     DomainError,
     LLMUnavailable,
     NotFound,
@@ -27,6 +28,7 @@ def _app() -> FastAPI:
     errors: dict[str, DomainError] = {
         "not-found": NotFound("Document 42 not found"),
         "validation": ValidationFailed("bad input"),
+        "conflict": Conflict("changed"),
         "unsafe-sql": UnsafeSQL("DELETE is not allowed"),
         "llm": LLMUnavailable("Groq is down"),
         "rate": RateLimited("slow down"),
@@ -53,6 +55,7 @@ def _app() -> FastAPI:
     [
         ("not-found", 404, "not-found"),
         ("validation", 422, "validation-failed"),
+        ("conflict", 409, "conflict"),
         ("unsafe-sql", 400, "unsafe-sql"),
         ("llm", 503, "llm-unavailable"),
         ("rate", 429, "rate-limited"),

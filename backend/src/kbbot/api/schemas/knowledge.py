@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from kbbot.application.learning.library import LearnedItem
 from kbbot.domain.models import ReviewStatus, SQLExample, VerifiedAnswer
@@ -52,6 +52,18 @@ class VerifiedAnswerList(BaseModel):
 class SQLExampleList(BaseModel):
     items: list[SQLExampleOut]
     total: int = Field(description="With this status, on all pages")
+
+
+class ApproveRequest(BaseModel):
+    """Optional: without it, whatever text the item has now is approved."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    updated_at: AwareDatetime | None = Field(
+        default=None,
+        description="As read from the list: 409 if the text has changed since, because a new "
+        "vote can bring in a newer answer",
+    )
 
 
 class _EditRequest(BaseModel):

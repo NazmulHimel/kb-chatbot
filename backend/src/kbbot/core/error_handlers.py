@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kbbot.core.errors import (
+    Conflict,
     DomainError,
     FetchFailed,
     LLMOutputInvalid,
@@ -31,6 +32,7 @@ PROBLEM_TYPE_BASE = "urn:kbbot:problem:"
 
 _STATUS_BY_ERROR: dict[type[DomainError], int] = {
     NotFound: 404,
+    Conflict: 409,
     ValidationFailed: 422,
     PayloadTooLarge: 413,
     UnsafeSQL: 400,

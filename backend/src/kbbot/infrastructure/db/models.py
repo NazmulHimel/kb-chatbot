@@ -56,7 +56,8 @@ class Base(DeclarativeBase):
 
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(default=_utcnow)
-    updated_at: Mapped[datetime] = mapped_column(default=_utcnow, onupdate=_utcnow)
+    # Set by the domain, not by the database: a vote must not look like a change of the text.
+    updated_at: Mapped[datetime] = mapped_column(default=_utcnow)
 
 
 class TenantRow(TimestampMixin, Base):

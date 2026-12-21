@@ -1,4 +1,5 @@
 from dataclasses import replace
+from datetime import timedelta
 from typing import cast
 
 import pytest
@@ -6,7 +7,7 @@ import pytest
 from kbbot.application.learning.library import KnowledgeLibrary, LearnedItem
 from kbbot.application.learning.review import ReviewKnowledge
 from kbbot.application.sql.check import CheckSQL
-from kbbot.core.errors import NotFound, ServiceUnavailable, UnsafeSQL, ValidationFailed
+from kbbot.core.errors import Conflict, NotFound, ServiceUnavailable, UnsafeSQL, ValidationFailed
 from kbbot.domain.models import KnowledgeKind, ReviewStatus, SQLExample, VerifiedAnswer
 from tests.fakes import FakeEmbedder, InMemoryKnowledgeRepository, InMemoryVectorStore
 
@@ -146,6 +147,19 @@ async def test_nothing_changes_when_the_model_is_missing(
         await change
     assert await world.library.get(TENANT, ANSWER, item_id) == before
     assert world.indexed == indexed
+
+
+async def test_only_the_version_that_was_read_is_approved(world: World) -> None:
+    item_id = await world.add(ANSWER)
+    seen = await world.library.get(TENANT, ANSWER, item_id)
+    assert isinstance(seen, VerifiedAnswer)
+    newer = replace(seen, answer="14 days", updated_at=seen.updated_at + timedelta(seconds=1))
+    await world.library.save(newer)
+    with pytest.raises(Conflict):
+        await world.review.approve(TENANT, ANSWER, item_id, seen=seen.updated_at)
+    assert (await world.library.get(TENANT, ANSWER, item_id), world.indexed) == (newer, {})
+    approved = await world.review.approve(TENANT, ANSWER, item_id, seen=newer.updated_at)
+    assert approved.status is APPROVED
 
 
 async def test_items_of_other_tenants_and_kinds_are_not_found(world: World) -> None:

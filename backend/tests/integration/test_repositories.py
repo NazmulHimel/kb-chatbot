@@ -298,6 +298,16 @@ async def test_knowledge(sessions: Sessions) -> None:
     assert await repo.list_sql_examples("t2") == []
 
 
+async def test_a_new_vote_count_is_not_a_change_of_the_text(sessions: Sessions) -> None:
+    repo = SqlKnowledgeRepository(sessions)
+    old = datetime(2026, 1, 1, tzinfo=UTC)
+    answer = VerifiedAnswer(tenant_id="t1", question="Q", answer="A", updated_at=old)
+    await repo.save_verified_answer(answer)
+    voted = replace(answer, approvals=2)
+    await repo.save_verified_answer(voted)
+    assert await repo.get_verified_answer("t1", answer.id) == voted
+
+
 async def test_schema_annotations(sessions: Sessions) -> None:
     repo = SqlSchemaAnnotationRepository(sessions)
 

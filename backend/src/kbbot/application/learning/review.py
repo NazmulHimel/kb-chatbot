@@ -1,7 +1,8 @@
 """Use case: an admin approves, rejects or edits what the bot has learned.
 
 * **Approve** puts the item into the index. It also works on a rejected item (a change of
-  mind) and on an approved one (it is indexed again).
+  mind) and on an approved one (it is indexed again). A vote can give a pending item a newer
+  text at any time, so the caller can say which version was read (``seen``).
 * **Reject** takes it out of the index. Later votes do not bring it back.
 * **Edit** keeps the status. An approved item is indexed again; a pending one still needs
   approval, but from then on only by an admin: votes neither change nor approve it.
@@ -13,13 +14,14 @@ the model as a query that works.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 
 import structlog
 
 from kbbot.application.learning.library import KnowledgeLibrary, LearnedItem
 from kbbot.application.sql.check import CheckSQL
 from kbbot.core.concurrency import KeyedLock
-from kbbot.core.errors import NotFound
+from kbbot.core.errors import Conflict, NotFound
 from kbbot.domain.models import KnowledgeKind, ReviewStatus, SQLExample, VerifiedAnswer, utcnow
 
 log = structlog.get_logger(__name__)
@@ -42,9 +44,20 @@ class ReviewKnowledge:
         items = await self._library.items(tenant_id, kind, status)
         return sorted(items, key=lambda i: (i.approvals, i.updated_at, i.id), reverse=True)
 
-    async def approve(self, tenant_id: str, kind: KnowledgeKind, item_id: str) -> LearnedItem:
+    async def approve(
+        self,
+        tenant_id: str,
+        kind: KnowledgeKind,
+        item_id: str,
+        *,
+        seen: datetime | None = None,
+    ) -> LearnedItem:
+        """``seen`` is the ``updated_at`` of the version the admin read; :class:`Conflict` if the
+        item has changed since. More votes alone are not a change."""
         async with self._locks(item_id):
             item = await self._get(tenant_id, kind, item_id)
+            if seen is not None and seen != item.updated_at:
+                raise Conflict("The item has changed since you read it. Please check it again.")
             if isinstance(item, SQLExample):
                 await self._check_sql.execute(tenant_id, item.sql)
             return await self._library.approve(item)

@@ -71,6 +71,26 @@ def test_three_users_teach_an_answer_that_is_then_reused(client: TestClient) -> 
     assert "Answer: Yes, in 7 days.\n" in prompt
 
 
+def test_an_admin_cannot_approve_a_text_that_was_replaced_meanwhile(client: TestClient) -> None:
+    container_of(client).settings.learning.auto_approve_threshold = 0
+    queue = "/api/v1/admin/verified-answers"
+    rate(client, ask(client, "u1")["message_id"], "u1", rating="up")
+    [read] = client.get(queue).json()["items"]
+    rate(client, ask(client, "u2")["message_id"], "u2", rating="up")  # one more vote, same text
+    [now] = client.get(queue).json()["items"]
+    assert (now["approvals"], now["updated_at"]) == (2, read["updated_at"])
+
+    rate(client, ask(client, "u3", "No, never [1].")["message_id"], "u3", rating="up")
+    url = f"{queue}/{read['id']}/approve"
+    refused = client.post(url, json={"updated_at": read["updated_at"]})
+    assert (refused.status_code, learned(client).status) == (409, ReviewStatus.PENDING)
+
+    [now] = client.get(queue).json()["items"]
+    assert now["answer"] == "No, never."
+    approved = client.post(url, json={"updated_at": now["updated_at"]})
+    assert (approved.status_code, approved.json()["status"]) == (200, "approved")
+
+
 def test_the_response_and_the_rejected_requests(client: TestClient) -> None:
     message_id = ask(client, "u1")["message_id"]
     url, headers = f"/api/v1/messages/{message_id}/feedback", {"X-User-ID": "u1"}
