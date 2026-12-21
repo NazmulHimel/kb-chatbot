@@ -64,6 +64,7 @@ class JobCounts:
     documents_ingested: int = 0
     documents_skipped: int = 0
     chunks_written: int = 0
+    documents_failed: int = 0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

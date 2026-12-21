@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 import pytest
@@ -17,7 +17,7 @@ from kbbot.application.ingestion.ingest_document import (
 from kbbot.application.ingestion.uploads import upload_key
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.errors import NotFound, ValidationFailed
-from kbbot.domain.models import Chunk, Document, KnowledgeKind
+from kbbot.domain.models import Chunk, Document, KnowledgeKind, Source, SourceType
 from kbbot.infrastructure.parsing.markdown_parser import MarkdownParser
 from kbbot.infrastructure.parsing.registry import ParserRegistry
 from tests.fakes import (
@@ -141,8 +141,8 @@ async def test_force_reingests_unchanged_content() -> None:
 
     assert second.status is IngestStatus.INGESTED
     assert second.document.id == first.document.id
-    assert h.vector_ids() == h.chunk_ids()
-    assert h.vector_ids().isdisjoint(old_ids)  # re-embedded under new chunk ids
+    assert h.vector_ids() == h.chunk_ids() == old_ids  # the same text keeps its id
+    assert h.embedder.calls == 2  # but is embedded again
 
 
 async def test_changed_content_replaces_chunks_and_vectors() -> None:
@@ -157,8 +157,60 @@ async def test_changed_content_replaces_chunks_and_vectors() -> None:
     assert second.document.content_hash != first.document.content_hash
     assert second.document.updated_at >= first.document.updated_at
     assert h.vector_ids() == h.chunk_ids()
-    assert not h.vector_ids() & old_ids  # old vectors are gone
+    (kept,) = h.vector_ids() & old_ids  # only the section that did not change
+    assert "Refunds take 3 days." in h.documents.chunks[kept].text
+    assert not any("7 days" in r.text for r in h.vectors.records.values())
     assert any("14 days" in r.text for r in h.vectors.records.values())
+
+
+async def test_sections_with_the_same_text_have_their_own_ids() -> None:
+    twice = "# Returns\n\n## Note\n\nAsk us.\n\n## Note\n\nAsk us."
+    h = Harness()
+    assert (await h.ingest(twice)).chunks == 2
+    before = h.chunk_ids()
+    await h.ingest(twice + "\n\n## Note\n\nAsk us.")
+    assert len(h.chunk_ids()) == 3
+    assert before < h.chunk_ids()
+
+
+async def test_removed_chunks_are_announced_before_anything_changes() -> None:
+    h = Harness()
+    seen: list[tuple[str, set[str]]] = []
+
+    async def removed(tenant_id: str, ids: Collection[str]) -> None:
+        assert set(ids) <= h.vector_ids(tenant_id)
+        assert set(ids) <= h.chunk_ids()
+        seen.append((tenant_id, set(ids)))
+
+    h.use_case._on_chunks_removed = removed
+    await h.ingest()
+    await h.ingest()
+    await h.ingest(force=True)
+    assert seen == []  # new, unchanged, and embedded again
+
+    old = next(c for c in h.documents.chunks.values() if "7 days" in c.text)
+    changed = await h.ingest(POLICY.replace("7 days", "14 days"))
+    assert seen == [("t1", {old.id})]
+
+    current = h.chunk_ids()
+    delete = DeleteDocument(documents=h.documents, vectors=h.vectors, on_chunks_removed=removed)
+    await delete.execute("t1", changed.document.id)
+    assert seen[1:] == [("t1", current)]
+
+
+async def test_a_failed_announcement_keeps_the_old_document() -> None:
+    h = Harness()
+    first = await h.ingest()
+    before = h.vector_ids()
+
+    async def broken(tenant_id: str, ids: Collection[str]) -> None:
+        raise RuntimeError("app.db is locked")
+
+    h.use_case._on_chunks_removed = broken
+    with pytest.raises(RuntimeError):
+        await h.ingest(POLICY.replace("7 days", "14 days"))
+    assert h.vector_ids() == h.chunk_ids() == before
+    assert (await h.documents.get_document("t1", first.document.id)) == first.document
 
 
 async def test_title_override_changes_hash_and_prefix() -> None:
@@ -301,6 +353,28 @@ async def test_delete_removes_the_stored_upload_but_not_other_files() -> None:
     assert own_key not in files.files
     await delete.execute("t1", page.document.id)  # not an upload: no file to touch
     assert files.files == {"t1/other/original.pdf": b"keep"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "keep_source", "remains"),
+    [
+        (SourceType.URL, False, False),
+        (SourceType.URL, True, True),  # gone from the web: it may come back
+        (SourceType.UPLOAD, False, True),
+        (SourceType.HF_DATASET, False, True),  # has other documents
+    ],
+)
+async def test_deleting_a_web_page_deletes_its_source(
+    kind: SourceType, keep_source: bool, remains: bool
+) -> None:
+    h = Harness()
+    source = Source(tenant_id="t1", type=kind, name="s", uri="https://shop.example/a", id="s1")
+    await h.documents.save_source(source)
+    result = await h.ingest(uri="https://shop.example/a")
+    delete = DeleteDocument(documents=h.documents, vectors=h.vectors)
+    await delete.execute("t1", result.document.id, keep_source=keep_source)
+    assert (await h.documents.get_source("t1", "s1") is not None) is remains
+    assert (h.documents.documents, h.chunk_ids(), h.vector_ids()) == ({}, set(), set())
 
 
 async def test_delete_succeeds_when_the_stored_file_cannot_be_removed() -> None:

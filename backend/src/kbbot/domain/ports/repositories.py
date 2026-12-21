@@ -17,6 +17,7 @@ from kbbot.domain.models import (
     ReviewStatus,
     SchemaAnnotation,
     Source,
+    SourceStatus,
     SQLExample,
     Tenant,
     VerifiedAnswer,
@@ -34,6 +35,10 @@ class TenantRepository(Protocol):
         """Return a tenant or None."""
         ...
 
+    async def list_all(self) -> list[Tenant]:
+        """Every tenant, by id."""
+        ...
+
 
 class DocumentRepository(Protocol):
     """Sources, documents and chunks."""
@@ -48,6 +53,15 @@ class DocumentRepository(Protocol):
 
     async def list_sources(self, tenant_id: str) -> list[Source]:
         """All sources of a tenant."""
+        ...
+
+    async def set_source_status(self, tenant_id: str, source_id: str, status: SourceStatus) -> None:
+        """Change only the status (and ``updated_at``); nothing if the source is gone, so a
+        job that is still running cannot bring back a deleted source."""
+        ...
+
+    async def delete_source(self, tenant_id: str, source_id: str) -> bool:
+        """Delete a source with its documents and their chunks; True if it existed."""
         ...
 
     async def save_document(self, document: Document) -> None:

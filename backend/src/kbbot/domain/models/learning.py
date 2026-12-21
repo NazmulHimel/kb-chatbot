@@ -37,7 +37,11 @@ class Feedback:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VerifiedAnswer:
-    """A question/answer pair confirmed by users or an admin, reused by retrieval."""
+    """A question/answer pair confirmed by users or an admin, reused by retrieval.
+
+    ``outdated``: a passage it is based on has changed or is gone, so an admin should check it.
+    Only a pending answer is outdated; approving it confirms the text.
+    """
 
     tenant_id: str
     question: str
@@ -46,6 +50,7 @@ class VerifiedAnswer:
     source_message_id: str | None = None
     approvals: int = 0
     edited: bool = False  # by an admin: votes no longer change or approve it
+    outdated: bool = False
     id: str = field(default_factory=new_id)
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)

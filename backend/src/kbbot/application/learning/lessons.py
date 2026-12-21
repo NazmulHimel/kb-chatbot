@@ -22,7 +22,8 @@ _EDGE_PUNCTUATION = " ?!.,;:…।॥\"'“”‘’*-–—"  # noqa: RUF001
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Lesson:
-    """``text`` is the answer (without citation marks) or the SQL."""
+    """``text`` is the answer (without citation marks) or the SQL; ``chunk_ids`` are the
+    passages an answer cites."""
 
     kind: KnowledgeKind  # VERIFIED_ANSWER or SQL_EXAMPLE
     id: str
@@ -30,6 +31,7 @@ class Lesson:
     message_id: str
     question: str
     text: str
+    chunk_ids: tuple[str, ...] = ()
 
 
 def question_key(question: str) -> str:
@@ -63,6 +65,7 @@ def lesson_from(message: Message) -> Lesson | None:
     ):
         return None
     sql = str(meta.get("sql") or "").strip()
+    chunk_ids: tuple[str, ...] = ()
     if sql:
         kind, text, key = (
             KnowledgeKind.SQL_EXAMPLE,
@@ -72,6 +75,7 @@ def lesson_from(message: Message) -> Lesson | None:
     else:
         kind, text = KnowledgeKind.VERIFIED_ANSWER, strip_citations(message.content)
         key = question_key(question)
+        chunk_ids = tuple(c.chunk_id for c in message.citations if c.chunk_id)
         if meta.get("from_verified") or not message.citations or not text:
             return None
     return Lesson(
@@ -81,4 +85,5 @@ def lesson_from(message: Message) -> Lesson | None:
         message_id=message.id,
         question=question,
         text=text,
+        chunk_ids=chunk_ids,
     )

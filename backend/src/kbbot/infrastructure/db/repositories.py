@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TypeAlias
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kbbot.domain.models import (
@@ -25,9 +25,11 @@ from kbbot.domain.models import (
     Role,
     SchemaAnnotation,
     Source,
+    SourceStatus,
     SQLExample,
     Tenant,
     VerifiedAnswer,
+    utcnow,
 )
 from kbbot.infrastructure.db import mappers
 from kbbot.infrastructure.db.models import (
@@ -62,6 +64,11 @@ class SqlTenantRepository:
             row = await session.get(TenantRow, tenant_id)
             return mappers.tenant_from_row(row) if row else None
 
+    async def list_all(self) -> list[Tenant]:
+        async with self._sessions() as session:
+            rows = await session.scalars(select(TenantRow).order_by(TenantRow.id))
+            return [mappers.tenant_from_row(r) for r in rows]
+
 
 class SqlDocumentRepository:
     """Sources, documents and chunks tables."""
@@ -86,6 +93,21 @@ class SqlDocumentRepository:
                 select(SourceRow).where(SourceRow.tenant_id == tenant_id).order_by(SourceRow.id)
             )
             return [mappers.source_from_row(r) for r in rows]
+
+    async def set_source_status(self, tenant_id: str, source_id: str, status: SourceStatus) -> None:
+        async with self._sessions.begin() as session:
+            await session.execute(
+                update(SourceRow)
+                .where(SourceRow.tenant_id == tenant_id, SourceRow.id == source_id)
+                .values(status=status.value, updated_at=utcnow())
+            )
+
+    async def delete_source(self, tenant_id: str, source_id: str) -> bool:
+        async with self._sessions.begin() as session:  # the foreign keys delete the rest
+            result = await session.execute(
+                delete(SourceRow).where(SourceRow.tenant_id == tenant_id, SourceRow.id == source_id)
+            )
+            return bool(getattr(result, "rowcount", 0))
 
     async def save_document(self, document: Document) -> None:
         async with self._sessions.begin() as session:

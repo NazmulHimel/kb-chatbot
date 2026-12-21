@@ -23,6 +23,7 @@ class JobCountsOut(BaseModel):
     documents_seen: int
     documents_ingested: int
     documents_skipped: int
+    documents_failed: int = Field(description="Pages a re-sync could not update")
     chunks_written: int
 
 
@@ -51,6 +52,7 @@ class JobOut(BaseModel):
                 documents_seen=job.counts.documents_seen,
                 documents_ingested=job.counts.documents_ingested,
                 documents_skipped=job.counts.documents_skipped,
+                documents_failed=job.counts.documents_failed,
                 chunks_written=job.counts.chunks_written,
             ),
             error=job.error,

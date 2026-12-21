@@ -352,7 +352,7 @@ Decisions the user made:
   - **Tried live** (Groq, bge-m3): three users asked the same question in slightly different spelling and voted; the fourth asked it in other words and got the verified answer.
   - **Tests:** 35 for the use case and its rules, 3 through the real app, 1 for the migration with existing data. Twelve behaviours were each broken on purpose, and tests failed every time.
   - **Open for later:**
-    - 10.4: a verified answer outlives the document it came from. When a document changes, the answers based on it (`source_message_id` → `chunk_ids`) should go back to review.
+    - ~~A verified answer outlives the document it came from.~~ Done in 10.4.
     - Prompt 11: `GET /conversations/{id}` does not return the user's own rating yet.
     - Prompt 13: until then `X-User-ID` is not verified, so one person can vote as several. On a public server set the threshold to 0 first.
 - 10.2 `application/learning/review.py`:
@@ -397,6 +397,23 @@ Decisions the user made:
   - Every `schema_resync_hours` it runs `index_schema`.
   - `POST /admin/resync`.
   - Deleting a URL document (`DELETE /documents/{id}`) leaves its source, so resync would bring it back: resync skips URL sources that have no document, or add `DELETE /sources/{id}` (sources, documents, stored files) for the admin UI (Prompt 12).
+
+  ✅ *Done, with these changes and additions:*
+  - **10.3 check:** no bugs found (bge-m3 was also tried from five parallel users).
+  - **API:** `POST /api/v1/admin/resync` answers 202 with the queued jobs, for the caller's tenant (`container.resync`). A page check that is already waiting or running is returned instead of starting a second one; without web pages or a shop database that job is left out.
+  - **One `resync_urls` job per tenant** checks all its pages one after the other (the plan said one `ingest_url` job per page). A hundred jobs an hour would fill the job list and keep uploads waiting. A page that fails does not stop the rest: it is counted in `documents_failed` (new), and the job fails only if no page could be updated.
+  - **The scheduler is on by default** (`KBBOT_JOBS__SCHEDULER_ENABLED=false` turns it off). The first run is one minute after the start, because a server restarted every day would otherwise never reach the 24-hour schema check. One tenant's error does not stop the others.
+  - **Deleting a web page's document deletes its source too**, so it does not come back. A page that answers 404 loses its document but keeps its source, and is indexed again when it returns. Uploads and datasets keep their source. `DELETE /sources/{id}` was not needed.
+  - **Learned answers follow their source:** when a passage that a verified answer cites is changed or deleted, the answer leaves the index at once and goes back to review as `outdated` (migration `0006`, in the admin list). Late votes do not approve it again; an up-voted answer from the new text, or an admin, does. An answer the admin confirms is not questioned again.
+  - **Unchanged passages keep their chunk id** (ADR 0005). Before, every edit of a page gave all its chunks new ids, so every learned answer from it would have gone back to review.
+  - **Races:** a page deleted while it is being fetched stays deleted, and a source renamed meanwhile keeps its new name (only the status is written).
+  - **Tried live** (Groq, bge-m3, copy of the data, a local test page): an edit elsewhere on the page left the learned answer approved; changing "7 days" to "14 days" sent it to review and the next customer was told 14 days; the 404, the return of the page, the deletion and the scheduled run all worked.
+  - **Tests:** 36 new ones. 32 behaviours were each broken on purpose; tests caught 31 at once, and one was added for the last (deleting a page with learned answers).
+  - **Not covered:**
+    - Only the cited passages are compared. If a new page contradicts an old answer, nobody is told.
+    - Learned SQL examples are not checked when the shop schema changes; a query that no longer runs is repaired in the chat (8.6).
+    - Each schema check embeds all table cards again (8 tables: about 7 s on this CPU).
+    - Every server process has its own scheduler: run one.
 - Tests: approval threshold (distinct users, the same user twice counts once), rejected items never reach the vector store, resync skips unchanged and deletes removed, gap clustering groups similar questions.
 
 ## Reuse (do not re-implement)

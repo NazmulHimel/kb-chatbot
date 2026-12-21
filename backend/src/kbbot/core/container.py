@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -21,7 +22,9 @@ from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
 from kbbot.application.learning.gap_report import ReportGaps
 from kbbot.application.learning.library import KnowledgeLibrary
+from kbbot.application.learning.outdated import FlagOutdatedAnswers
 from kbbot.application.learning.record_feedback import RecordFeedback
+from kbbot.application.learning.resync import Resync
 from kbbot.application.learning.review import ReviewKnowledge
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.check import CheckSQL
@@ -70,6 +73,7 @@ from kbbot.infrastructure.db.repositories import (
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
 from kbbot.infrastructure.http.fetcher import HttpxWebFetcher
 from kbbot.infrastructure.jobs.asyncio_queue import AsyncioJobQueue
+from kbbot.infrastructure.jobs.scheduler import PeriodicScheduler
 from kbbot.infrastructure.llm.fallback import FallbackLLM
 from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
 from kbbot.infrastructure.parsing.csv_parser import CsvParser
@@ -89,6 +93,8 @@ from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
 ALEMBIC_DIR = BACKEND_DIR / "alembic"
 
 DbStatus = Literal["ok", "outdated", "error"]
+# Not at once: the local models are still loading then.
+FIRST_RESYNC_AFTER = timedelta(minutes=1)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -116,6 +122,7 @@ class Container:
     shop: ShopDatabasePort
     migration_head: str | None = None
     clock: ClockPort = field(default_factory=SystemClock)
+    scheduler: PeriodicScheduler = field(default_factory=PeriodicScheduler)
     # One lock table for every ingest/delete use case, so work on a document is serialised.
     document_locks: KeyedLock = field(default_factory=KeyedLock)
     # Schema indexing and annotation saves of one tenant run one at a time.
@@ -183,6 +190,7 @@ class Container:
         return RecordFeedback(
             conversations=self.conversations,
             feedback=self.feedback,
+            documents=self.documents,
             library=self.knowledge_library,
             auto_approve_threshold=self.settings.learning.auto_approve_threshold,
             locks=self.knowledge_locks,
@@ -200,6 +208,27 @@ class Container:
         )
         return ReviewKnowledge(
             library=self.knowledge_library, check_sql=check_sql, locks=self.knowledge_locks
+        )
+
+    @property
+    def flag_outdated_answers(self) -> FlagOutdatedAnswers:
+        """Learned answers whose source text is about to go: back to review."""
+        return FlagOutdatedAnswers(
+            library=self.knowledge_library,
+            conversations=self.conversations,
+            locks=self.knowledge_locks,
+        )
+
+    @property
+    def resync(self) -> Resync:
+        """Queue the jobs that re-check web pages and the shop schema."""
+        return Resync(
+            tenants=self.tenants,
+            documents=self.documents,
+            jobs=self.jobs,
+            queue=self.job_queue,
+            catalog=self.schema_catalog,
+            locks=self.document_locks,
         )
 
     @property
@@ -225,6 +254,7 @@ class Container:
             documents=self.documents,
             embed_batch_size=self.settings.embedding.batch_size,
             locks=self.document_locks,
+            on_chunks_removed=self.flag_outdated_answers.execute,
         )
 
     @property
@@ -251,6 +281,7 @@ class Container:
             vectors=self.vector_store,
             files=self.files,
             locks=self.document_locks,
+            on_chunks_removed=self.flag_outdated_answers.execute,
         )
 
     @property
@@ -373,6 +404,23 @@ class Container:
         await self.embedder.embed_query(text)
         await self.reranker.rerank(text, [RetrievedChunk(id=text, text=text, score=0.0)], 1)
 
+    def start_scheduler(self) -> None:
+        """Re-sync every tenant's web pages and shop schema from now on."""
+        jobs = self.settings.jobs
+
+        async def urls() -> None:
+            await self.resync.all_urls()
+
+        async def schemas() -> None:
+            await self.resync.all_schemas()
+
+        for name, work, interval in (
+            ("resync_urls", urls, timedelta(minutes=jobs.url_resync_minutes)),
+            ("resync_schema", schemas, timedelta(hours=jobs.schema_resync_hours)),
+        ):
+            self.scheduler.every(interval, work, name=name, first_after=FIRST_RESYNC_AFTER)
+        self.scheduler.start()
+
     async def recover_jobs(self) -> None:
         """Fail jobs a previous process left unfinished and release their sources."""
         interrupted = await self.job_queue.recover()
@@ -380,6 +428,7 @@ class Container:
 
     async def aclose(self) -> None:
         """Release resources held by the singletons; running jobs are cancelled first."""
+        self.scheduler.stop()
         await self.job_queue.aclose()
         if isinstance(self.fetcher, HttpxWebFetcher):
             await self.fetcher.aclose()

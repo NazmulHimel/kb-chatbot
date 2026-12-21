@@ -69,6 +69,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.info("app.started", env=settings.app.env, llm_provider=settings.llm.provider)
             if settings.embedding.preload:  # requests are served meanwhile
                 warm_up = asyncio.create_task(warm_up_models(container))
+            if settings.jobs.scheduler_enabled:
+                container.start_scheduler()
             yield
         finally:
             if warm_up is not None:

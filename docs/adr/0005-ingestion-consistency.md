@@ -1,7 +1,7 @@
 # ADR 0005: Keeping app.db and the vector store consistent during ingestion
 
 - Status: accepted
-- Date: 2026-12-19
+- Date: 2026-12-19 (updated 2026-12-21: chunk ids, learned answers and sources, Prompt 10.4)
 
 ADRs 0003 (LLM provider abstraction) and 0004 (self-learning with human approval) are reserved
 for Prompt 14.
@@ -19,14 +19,20 @@ writes must never leave a state that:
 
 ## Decision
 
-`IngestDocument` writes in this order. Each re-ingest gets **new chunk ids**:
+`IngestDocument` writes in this order. A chunk whose text did not change **keeps its id**, so
+citations and learned answers still point to it; every other chunk gets a new id:
 
+0. **Send learned answers back to review** if they cite a chunk that is about to go
+   (`FlagOutdatedAnswers`): their vector is deleted, then the row becomes pending. If this
+   fails, the ingest stops with the old document intact. If a later step fails, an answer is in
+   review although its source still stands, which is the safe side.
 1. **Upsert the new vectors.** The old vectors stay, so searches keep working.
 2. **Save the document and its chunks in one `app.db` transaction**
    (`DocumentRepository.save_document_with_chunks`). The new content hash is stored only
    together with the chunks it describes.
-   - On failure: delete the new vectors (`delete_ids`) and re-raise. The old state is intact
-     and the old hash is still stored, so the next run retries.
+   - On failure: delete the vectors that were added (`delete_ids`; not those of kept chunks)
+     and re-raise. The old state is intact and the old hash is still stored, so the next run
+     retries.
 3. **Delete the document's other vectors**
    (`VectorStorePort.delete_by_document(..., keep_ids=new_ids)`). This removes the old chunks
    and any leftovers from earlier failed cleanups.
@@ -35,7 +41,9 @@ writes must never leave a state that:
 
 `DeleteDocument` deletes the vectors first and then the rows. If the row delete fails, the
 document is still listed but no longer searchable, and a retry completes it. The other order
-could leave deleted content answerable from orphaned vectors.
+could leave deleted content answerable from orphaned vectors. Learned answers go first here too.
+The source of a web page is deleted with its document, otherwise the next re-sync would bring the
+page back; when the page itself is gone (404), the source stays, because the page may return.
 
 Unchanged content is detected with `sha256(title + markdown)`, because the title is part of
 every chunk. `force=True` re-ingests anyway, for example after changing chunking settings.

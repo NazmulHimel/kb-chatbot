@@ -22,6 +22,7 @@ from kbbot.domain.models import (
     Role,
     SchemaAnnotation,
     Source,
+    SourceStatus,
     SourceType,
     SQLExample,
     Tenant,
@@ -183,6 +184,46 @@ async def test_one_document_per_tenant_and_uri(sessions: Sessions) -> None:
         await repo.save_document(duplicate)
     other_tenant = await _document(repo, tenant_id="t2")  # same uri, other tenant: fine
     assert other_tenant.uri == first.uri
+
+
+async def test_source_status_and_deletion(sessions: Sessions) -> None:
+    repo = SqlDocumentRepository(sessions)
+    jobs = SqlIngestionJobRepository(sessions)
+    document = await _document(repo)
+    source = await repo.get_source("t1", document.source_id)
+    assert source is not None
+    chunk = Chunk(tenant_id="t1", document_id=document.id, text="x", position=0)
+    await repo.replace_chunks("t1", document.id, [chunk])
+    job = IngestionJob(tenant_id="t1", kind="ingest_url", source_id=source.id)
+    await jobs.save(job)
+
+    await repo.set_source_status("t2", source.id, SourceStatus.FAILED)
+    assert await repo.get_source("t1", source.id) == source
+    await repo.set_source_status("t1", source.id, SourceStatus.FAILED)
+    changed = await repo.get_source("t1", source.id)
+    assert changed is not None
+    assert changed.updated_at > source.updated_at
+    assert replace(changed, updated_at=source.updated_at) == replace(
+        source, status=SourceStatus.FAILED
+    )
+
+    assert not await repo.delete_source("t2", source.id)
+    assert await repo.delete_source("t1", source.id)
+    assert not await repo.delete_source("t1", source.id)
+    assert await repo.get_document("t1", document.id) is None
+    assert await repo.get_chunks("t1", [chunk.id]) == []
+    assert await jobs.get("t1", job.id) == replace(job, source_id=None)  # the history stays
+
+    await repo.set_source_status("t1", source.id, SourceStatus.READY)
+    assert await repo.list_sources("t1") == []  # not brought back
+
+
+async def test_all_tenants(sessions: Sessions) -> None:
+    repo = SqlTenantRepository(sessions)
+    tenants = [Tenant(id=i, name=i) for i in ("b", "a")]
+    for tenant in tenants:
+        await repo.add(tenant)
+    assert [t.id for t in await repo.list_all()] == ["a", "b"]
 
 
 async def test_list_recent_and_unfinished_jobs(sessions: Sessions) -> None:
@@ -371,7 +412,7 @@ async def test_a_new_vote_count_is_not_a_change_of_the_text(sessions: Sessions) 
     old = datetime(2026, 1, 1, tzinfo=UTC)
     answer = VerifiedAnswer(tenant_id="t1", question="Q", answer="A", updated_at=old)
     await repo.save_verified_answer(answer)
-    voted = replace(answer, approvals=2)
+    voted = replace(answer, approvals=2, outdated=True)
     await repo.save_verified_answer(voted)
     assert await repo.get_verified_answer("t1", answer.id) == voted
 

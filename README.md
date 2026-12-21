@@ -69,3 +69,12 @@ curl.exe -H "Content-Type: application/json" -d '{\"url\": \"https://example.com
 curl.exe http://127.0.0.1:8000/api/v1/jobs/<job id>
 curl.exe http://127.0.0.1:8000/api/v1/documents
 ```
+
+While the server runs, it checks all web pages again every hour and the shop schema every day
+(first one minute after the start). Only changed pages are indexed again, and answers learned from
+a changed passage go back to review. `KBBOT_JOBS__SCHEDULER_ENABLED=false` turns this off. To check
+now:
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/api/v1/admin/resync
+```

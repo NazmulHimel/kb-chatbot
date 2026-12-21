@@ -178,7 +178,8 @@ class JobSettings(BaseModel):
     """Background jobs and the re-sync scheduler."""
 
     max_concurrency: int = Field(default=2, gt=0)
-    scheduler_enabled: bool = False
+    # Checks web pages and the shop schema by itself, first a minute after the start.
+    scheduler_enabled: bool = True
     url_resync_minutes: int = Field(default=60, gt=0)
     schema_resync_hours: int = Field(default=24, gt=0)
 

@@ -29,6 +29,10 @@ async def list_documents(
 async def delete_document(
     document_id: str, container: ContainerDep, tenant_id: TenantDep
 ) -> Response:
-    """Delete a document with its chunks and search index entries (404 if unknown)."""
+    """Delete a document with its chunks and search index entries (404 if unknown).
+
+    A web page's source is deleted too, so it is not fetched again. Answers learned from the
+    document go back to review.
+    """
     await container.delete_document.execute(tenant_id, document_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -12,6 +12,7 @@ from kbbot.core.config import (
     DatabaseSettings,
     EmbeddingSettings,
     IngestionSettings,
+    JobSettings,
     Settings,
     VectorSettings,
 )
@@ -31,6 +32,7 @@ def settings(tmp_path: Path) -> Settings:
         vector=VectorSettings(sqlite_path=tmp_path / "vectors.db"),
         ingestion=IngestionSettings(upload_dir=tmp_path / "uploads"),
         embedding=EmbeddingSettings(preload=False),  # never load (or download) real models
+        jobs=JobSettings(scheduler_enabled=False),
         hf_home=tmp_path / "hf-cache",
     )
 

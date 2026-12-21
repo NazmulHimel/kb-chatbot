@@ -9,6 +9,7 @@ from kbbot.application.learning.library import KnowledgeLibrary
 from kbbot.application.learning.record_feedback import RecordFeedback
 from kbbot.core.errors import NotFound, ServiceUnavailable
 from kbbot.domain.models import (
+    Chunk,
     Citation,
     Conversation,
     Feedback,
@@ -24,6 +25,7 @@ from kbbot.domain.models import (
 from tests.fakes import (
     FakeEmbedder,
     InMemoryConversationRepository,
+    InMemoryDocumentRepository,
     InMemoryFeedbackRepository,
     InMemoryKnowledgeRepository,
     InMemoryVectorStore,
@@ -59,6 +61,7 @@ class World:
     def __init__(self, threshold: int = 3) -> None:
         self.conversations = InMemoryConversationRepository()
         self.feedback = InMemoryFeedbackRepository()
+        self.documents = InMemoryDocumentRepository()
         self.knowledge = InMemoryKnowledgeRepository()
         self.vectors = InMemoryVectorStore()
         self.embedder = FakeEmbedder()
@@ -68,6 +71,7 @@ class World:
         self.use_case = RecordFeedback(
             conversations=self.conversations,
             feedback=self.feedback,
+            documents=self.documents,
             library=library,
             auto_approve_threshold=threshold,
         )
@@ -343,3 +347,41 @@ async def test_tenants_learn_separately() -> None:
     assert ours is not None
     assert theirs is not None
     assert ours.id != theirs.id
+
+
+# --------------------------------------------------------------------------- outdated answers
+
+
+async def passage(world: World, chunk_id: str) -> tuple[Citation, ...]:
+    """A stored chunk and the citation of it."""
+    chunk = Chunk(id=chunk_id, tenant_id=TENANT, document_id="d", text="Returns", position=0)
+    world.documents.chunks[chunk_id] = chunk
+    return (Citation(index=1, title="Returns", chunk_id=chunk_id),)
+
+
+async def test_votes_do_not_approve_an_answer_whose_source_has_changed() -> None:
+    world = World(threshold=2)
+    old = await passage(world, "old")
+    await world.vote("u1", message=answer("Within 7 days [1].", citations=old))
+    assert world.verified.outdated is False
+
+    del world.documents.chunks["old"]  # the page was edited
+    await world.vote("u2", message=answer("Within 7 days [1].", citations=old))
+    item = world.verified
+    assert (item.approvals, item.status, item.outdated) == (2, ReviewStatus.PENDING, True)
+    assert await world.indexed() == []
+
+    new = await passage(world, "new")
+    await world.vote("u3", message=answer("Within 14 days [1].", citations=new))
+    item = world.verified
+    assert (item.answer, item.status, item.outdated) == (
+        "Within 14 days.",
+        ReviewStatus.APPROVED,
+        False,
+    )
+
+
+async def test_a_new_lesson_from_an_old_answer_is_outdated(world: World) -> None:
+    gone = (Citation(index=1, title="Returns", chunk_id="gone"),)
+    await world.vote("u1", message=answer(citations=gone))
+    assert world.verified.outdated is True

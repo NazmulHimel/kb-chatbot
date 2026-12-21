@@ -30,6 +30,7 @@ from kbbot.domain.models import (
     Role,
     SchemaAnnotation,
     Source,
+    SourceStatus,
     SQLExample,
     SQLResult,
     TableSchema,
@@ -41,6 +42,7 @@ from kbbot.domain.models import (
     VectorRecord,
     VerifiedAnswer,
     freeze,
+    utcnow,
 )
 from kbbot.domain.ports import (
     ChunkerPort,
@@ -301,6 +303,9 @@ class InMemoryTenantRepository:
     async def get(self, tenant_id: str) -> Tenant | None:
         return self.items.get(tenant_id)
 
+    async def list_all(self) -> list[Tenant]:
+        return sorted(self.items.values(), key=lambda t: t.id)
+
 
 class InMemoryDocumentRepository:
     def __init__(self) -> None:
@@ -317,6 +322,18 @@ class InMemoryDocumentRepository:
 
     async def list_sources(self, tenant_id: str) -> list[Source]:
         return [s for s in self.sources.values() if s.tenant_id == tenant_id]
+
+    async def set_source_status(self, tenant_id: str, source_id: str, status: SourceStatus) -> None:
+        if (source := await self.get_source(tenant_id, source_id)) is not None:
+            self.sources[source_id] = replace(source, status=status, updated_at=utcnow())
+
+    async def delete_source(self, tenant_id: str, source_id: str) -> bool:
+        if await self.get_source(tenant_id, source_id) is None:
+            return False
+        for document in await self.list_documents(tenant_id, source_id=source_id):
+            await self.delete_document(tenant_id, document.id)
+        del self.sources[source_id]
+        return True
 
     async def save_document(self, document: Document) -> None:
         self.documents[document.id] = document

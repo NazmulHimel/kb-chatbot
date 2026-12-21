@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from kbbot.api.v1.routers import (
     admin_insights,
     admin_knowledge,
+    admin_resync,
     admin_schema,
     chat,
     documents,
@@ -26,3 +27,4 @@ api_router.include_router(jobs.router)
 api_router.include_router(admin_schema.router)
 api_router.include_router(admin_knowledge.router)
 api_router.include_router(admin_insights.router)
+api_router.include_router(admin_resync.router)

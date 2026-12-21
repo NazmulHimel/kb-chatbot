@@ -9,8 +9,10 @@ answers, by an admin or once enough different users agree:
 * Votes against count too: up-votes minus down-votes must reach ``auto_approve_threshold``
   (0 turns automatic approval off).
 * While an item is pending it follows the newest up-voted answer, so an answer from before a
-  policy change is not the one that gets approved. Items that are approved, rejected
-  or edited by an admin are settled: votes only update their count.
+  policy change is not the one that gets approved. If the passages that answer cites have
+  changed since, the item is ``outdated`` and votes do not approve it.
+* Items that are approved, rejected or edited by an admin are settled: votes only update their
+  count.
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ from kbbot.domain.models import (
     VerifiedAnswer,
     utcnow,
 )
-from kbbot.domain.ports import ConversationRepository, FeedbackRepository
+from kbbot.domain.ports import ConversationRepository, DocumentRepository, FeedbackRepository
 
 log = structlog.get_logger(__name__)
 
@@ -49,6 +51,7 @@ class RecordFeedback:
         *,
         conversations: ConversationRepository,
         feedback: FeedbackRepository,
+        documents: DocumentRepository,
         library: KnowledgeLibrary,
         auto_approve_threshold: int = 3,
         locks: KeyedLock | None = None,
@@ -57,6 +60,7 @@ class RecordFeedback:
             raise ValueError("auto_approve_threshold must be >= 0")
         self._conversations = conversations
         self._feedback = feedback
+        self._documents = documents
         self._library = library
         self._threshold = auto_approve_threshold
         self._locks = KeyedLock() if locks is None else locks
@@ -112,9 +116,12 @@ class RecordFeedback:
         if stored is None:
             if rating is Rating.DOWN or await self._already_known(lesson):
                 return
-            item = _new_item(await self._newest_liked(votes, lesson) or lesson, ups)
+            liked = await self._newest_liked(votes, lesson) or lesson
+            item = _new_item(liked, ups, outdated=await self._outdated(liked))
         elif stored.status is ReviewStatus.PENDING and not stored.edited:
-            item = _follow(stored, await self._newest_liked(votes, lesson), ups)
+            newest = await self._newest_liked(votes, lesson)
+            outdated = newest is not None and await self._outdated(newest)
+            item = _follow(stored, newest, ups, outdated=outdated)
         else:
             item = replace(stored, approvals=ups)
         if item != stored:
@@ -122,6 +129,7 @@ class RecordFeedback:
         if (
             item.status is ReviewStatus.PENDING
             and not item.edited
+            and not (isinstance(item, VerifiedAnswer) and item.outdated)
             and rating is Rating.UP
             and 0 < self._threshold <= ups - downs
         ):
@@ -138,6 +146,12 @@ class RecordFeedback:
             return lesson if liked else None
         message = await self._conversations.get_message(lesson.tenant_id, liked)
         return lesson_from(message) if message else None
+
+    async def _outdated(self, lesson: Lesson) -> bool:
+        """A passage it cites has changed since or is gone: unchanged ones keep their id."""
+        cited = set(lesson.chunk_ids)
+        found = await self._documents.get_chunks(lesson.tenant_id, sorted(cited))
+        return len(found) < len(cited)
 
     async def _already_known(self, lesson: Lesson) -> bool:
         """A hand-written example with the same question and query: no second copy."""
@@ -159,7 +173,7 @@ def count_votes(votes: Sequence[Feedback]) -> tuple[int, int]:
     return ups, len(latest) - ups
 
 
-def _new_item(lesson: Lesson, approvals: int) -> LearnedItem:
+def _new_item(lesson: Lesson, approvals: int, *, outdated: bool) -> LearnedItem:
     if lesson.kind is KnowledgeKind.VERIFIED_ANSWER:
         return VerifiedAnswer(
             id=lesson.id,
@@ -168,6 +182,7 @@ def _new_item(lesson: Lesson, approvals: int) -> LearnedItem:
             answer=lesson.text,
             source_message_id=lesson.message_id,
             approvals=approvals,
+            outdated=outdated,
         )
     return SQLExample(
         id=lesson.id,
@@ -179,9 +194,11 @@ def _new_item(lesson: Lesson, approvals: int) -> LearnedItem:
     )
 
 
-def _follow(item: LearnedItem, lesson: Lesson | None, approvals: int) -> LearnedItem:
+def _follow(
+    item: LearnedItem, lesson: Lesson | None, approvals: int, *, outdated: bool
+) -> LearnedItem:
     """The pending ``item`` with the text of ``lesson`` (unchanged without one)."""
-    if lesson is None or lesson.message_id == item.source_message_id:
+    if lesson is None:
         return replace(item, approvals=approvals)
     text = item.answer if isinstance(item, VerifiedAnswer) else item.sql
     same = (item.question, text) == (lesson.question, lesson.text)
@@ -193,6 +210,7 @@ def _follow(item: LearnedItem, lesson: Lesson | None, approvals: int) -> Learned
             answer=lesson.text,
             source_message_id=lesson.message_id,
             approvals=approvals,
+            outdated=outdated,
             updated_at=updated_at,
         )
     return replace(

@@ -160,6 +160,7 @@ class VerifiedAnswerRow(TimestampMixin, Base):
     source_message_id: Mapped[str | None] = mapped_column(String(36))
     approvals: Mapped[int] = mapped_column(Integer, default=0)
     edited: Mapped[bool] = mapped_column(default=False, server_default=false())
+    outdated: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class SQLExampleRow(TimestampMixin, Base):

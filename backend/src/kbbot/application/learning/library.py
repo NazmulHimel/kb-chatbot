@@ -54,6 +54,7 @@ class KnowledgeLibrary:
         (embedding,) = await self._embedder.embed_documents([item.question])
         approved: LearnedItem = replace(item, status=ReviewStatus.APPROVED, updated_at=utcnow())
         if isinstance(approved, VerifiedAnswer):
+            approved = replace(approved, outdated=False)
             record = verified_answer_record(approved, embedding)
         else:
             record = sql_example_record(approved, embedding)
@@ -69,3 +70,11 @@ class KnowledgeLibrary:
         await self.save(rejected)
         log.info("learning.rejected", item_id=item.id, votes=item.approvals)
         return rejected
+
+    async def send_back(self, item: VerifiedAnswer) -> None:
+        """Take an outdated answer out of the index and put it into the review queue."""
+        await self._vectors.delete_ids(item.tenant_id, [item.id])
+        await self.save(
+            replace(item, status=ReviewStatus.PENDING, outdated=True, updated_at=utcnow())
+        )
+        log.info("learning.outdated", item_id=item.id)

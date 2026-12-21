@@ -88,7 +88,7 @@ def test_phase2_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.chat.history_messages == 6
     assert settings.chat.max_question_chars == 2000
     assert settings.learning.auto_approve_threshold == 3
-    assert settings.jobs.scheduler_enabled is False
+    assert settings.jobs.scheduler_enabled is True
     assert settings.rag.rrf_k == 60
     assert settings.ingestion.upload_dir == DATA_DIR / "uploads"
     assert settings.ingestion.max_upload_bytes == 20 * 1024 * 1024

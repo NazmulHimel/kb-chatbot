@@ -4,7 +4,7 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
-from kbbot.application.ingestion.handlers import INGEST_UPLOAD, INGEST_URL
+from kbbot.application.ingestion.handlers import INGEST_UPLOAD, INGEST_URL, RESYNC_URLS
 from kbbot.application.sql.schema_catalog import INDEX_SCHEMA
 from kbbot.core.config import Settings
 from kbbot.core.container import build_container
@@ -34,7 +34,12 @@ async def test_container_registers_job_kinds_and_shares_document_locks(
 ) -> None:
     container = await build_container(migrated_settings)
     try:
-        assert container.job_queue.kinds == {INGEST_UPLOAD, INGEST_URL, INDEX_SCHEMA}
+        assert container.job_queue.kinds == {
+            INGEST_UPLOAD,
+            INGEST_URL,
+            RESYNC_URLS,
+            INDEX_SCHEMA,
+        }
         shared = container.document_locks
         assert container.ingest_document._locks is shared
         assert container.delete_document._locks is shared

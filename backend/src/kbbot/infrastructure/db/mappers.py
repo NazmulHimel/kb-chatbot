@@ -214,6 +214,7 @@ def verified_answer_to_row(answer: VerifiedAnswer) -> VerifiedAnswerRow:
         source_message_id=answer.source_message_id,
         approvals=answer.approvals,
         edited=answer.edited,
+        outdated=answer.outdated,
         created_at=answer.created_at,
         updated_at=answer.updated_at,
     )
@@ -229,6 +230,7 @@ def verified_answer_from_row(row: VerifiedAnswerRow) -> VerifiedAnswer:
         source_message_id=row.source_message_id,
         approvals=row.approvals,
         edited=row.edited,
+        outdated=row.outdated,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

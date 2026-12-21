@@ -26,6 +26,10 @@ class VerifiedAnswerOut(_ItemOut):
     """A question and its answer, reused for similar questions once approved."""
 
     answer: str
+    outdated: bool = Field(
+        description="A passage it is based on has changed or is gone. Not used until an admin "
+        "approves it again"
+    )
 
     @classmethod
     def of(cls, item: LearnedItem) -> VerifiedAnswerOut:

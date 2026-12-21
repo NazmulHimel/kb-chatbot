@@ -7,6 +7,7 @@ from kbbot.application.ingestion.delete_document import DeleteDocument
 from kbbot.application.ingestion.handlers import (
     INGEST_UPLOAD,
     INGEST_URL,
+    RESYNC_URLS,
     IngestionHandlers,
     filename_from_url,
 )
@@ -16,6 +17,7 @@ from kbbot.core.errors import FetchFailed, NotFound, ValidationFailed
 from kbbot.domain.models import (
     FetchedResource,
     IngestionJob,
+    JobCounts,
     JobStatus,
     Source,
     SourceStatus,
@@ -36,6 +38,7 @@ FAQ = "# Returns\n\nReturn within 7 days.\n\n## Refunds\n\nRefunds take 3 days."
 PAGE = "<html><head><title>Shipping</title></head><body><main><h1>Shipping</h1>"
 PAGE += "<p>We ship in 2 days.</p></main></body></html>"
 URL = "https://shop.example/help/shipping"
+RESYNC = IngestionJob(tenant_id="t1", kind=RESYNC_URLS, status=JobStatus.RUNNING)
 
 
 class World:
@@ -215,8 +218,94 @@ async def test_release_sources_fails_sources_left_syncing() -> None:
     assert await w.status(ready) is SourceStatus.READY
 
 
-def test_as_mapping_names_both_kinds() -> None:
-    assert set(World().handlers.as_mapping()) == {INGEST_UPLOAD, INGEST_URL}
+async def test_a_resync_job_releases_the_page_it_was_at() -> None:
+    w = World()
+    stuck = await w.url_source()
+    await w.documents.set_source_status("t1", stuck.id, SourceStatus.SYNCING)
+    await w.handlers.release_sources([IngestionJob(tenant_id="t1", kind=RESYNC_URLS)])
+    assert await w.status(stuck) is SourceStatus.FAILED
+
+
+async def test_resync_checks_every_page_and_a_failing_one_does_not_stop_it() -> None:
+    w = World()
+    pages = {n: f"https://shop.example/{n}" for n in ("same", "changed", "gone", "down", "broken")}
+    sources = {n: await w.url_source(url) for n, url in pages.items()}
+    await w.upload_source()  # not a web page
+    for url in pages.values():
+        w.fetcher.page(url, PAGE)
+    job = await w.handlers.resync_urls(RESYNC, {})
+    assert job.counts == JobCounts(documents_seen=5, documents_ingested=5, chunks_written=5)
+
+    w.fetcher.page(pages["changed"], PAGE.replace("2 days", "3 days"))
+    del w.fetcher.pages[pages["gone"]]
+    w.fetcher.pages[pages["down"]] = FetchFailed("HTTP 503")
+    w.fetcher.pages[pages["broken"]] = RuntimeError("bug")
+    counts = (await w.handlers.resync_urls(RESYNC, {})).counts
+    assert (counts.documents_seen, counts.documents_failed) == (5, 3)
+    assert (counts.documents_ingested, counts.documents_skipped) == (1, 1)
+
+    uris = {d.uri for d in w.documents.documents.values()}
+    assert uris == {pages[n] for n in ("same", "changed", "down", "broken")}  # only "gone" went
+    assert await w.status(sources["same"]) is SourceStatus.READY
+    assert await w.status(sources["down"]) is SourceStatus.FAILED
+
+    w.fetcher.page(pages["gone"], PAGE)  # the page is back
+    await w.handlers.resync_urls(RESYNC, {})
+    assert await w.documents.get_document_by_uri("t1", pages["gone"]) is not None
+
+
+async def test_resync_fails_only_if_no_page_could_be_updated() -> None:
+    w = World()
+    assert (await w.handlers.resync_urls(RESYNC, {})).counts == JobCounts()  # nothing to do
+    await w.url_source()
+    w.fetcher.pages[URL] = FetchFailed("shop.example answered HTTP 503")
+    with pytest.raises(FetchFailed, match=r"No page could be updated \(1\).*HTTP 503"):
+        await w.handlers.resync_urls(RESYNC, {})
+
+
+async def test_changes_made_while_a_page_is_fetched_are_kept(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = World()
+    renamed, deleted = await w.url_source(), await w.url_source("https://shop.example/old")
+    for source in (renamed, deleted):
+        w.fetcher.page(source.uri or "", PAGE)
+    fetch = w.fetcher.fetch
+
+    async def slow_fetch(url: str) -> FetchedResource:
+        if url == URL:
+            await w.documents.save_source(replace(renamed, name="New name"))
+        else:
+            await w.documents.delete_source("t1", deleted.id)
+        return await fetch(url)
+
+    monkeypatch.setattr(w.fetcher, "fetch", slow_fetch)
+    counts = (await w.handlers.resync_urls(RESYNC, {})).counts
+    assert (counts.documents_ingested, counts.documents_failed) == (1, 1)
+    [source] = await w.documents.list_sources("t1")  # the deleted one did not come back
+    assert (source.name, source.status) == ("New name", SourceStatus.READY)
+    assert [d.uri for d in w.documents.documents.values()] == [URL]
+
+
+async def test_a_page_deleted_since_the_job_started_is_left_out() -> None:
+    w = World()
+    first, second = await w.url_source("https://a.example/"), await w.url_source()
+    w.fetcher.page("https://a.example/", PAGE)
+    list_sources = w.documents.list_sources
+
+    async def listed_then_deleted(tenant_id: str) -> list[Source]:
+        found = await list_sources(tenant_id)
+        await w.documents.delete_source("t1", second.id)
+        return found
+
+    w.documents.list_sources = listed_then_deleted  # type: ignore[method-assign]
+    counts = (await w.handlers.resync_urls(RESYNC, {})).counts
+    assert (counts.documents_seen, counts.documents_failed) == (1, 0)
+    assert w.fetcher.fetched == [first.uri]
+
+
+def test_as_mapping_names_every_kind() -> None:
+    assert set(World().handlers.as_mapping()) == {INGEST_UPLOAD, INGEST_URL, RESYNC_URLS}
 
 
 @pytest.mark.parametrize(

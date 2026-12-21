@@ -4,11 +4,16 @@
 transaction cannot cover both. Writes are ordered so every failure leaves a state that the
 next run repairs (docs/adr/0005-ingestion-consistency.md):
 
-1. upsert vectors for the new chunks (new ids; the old vectors still serve searches);
+0. tell ``on_chunks_removed`` which old chunks are about to go, so answers learned from them
+   are taken out of use first;
+1. upsert vectors for the new chunks (the old vectors still serve searches);
 2. save the document (with its new content hash) and its chunks in one app.db transaction;
    if this fails, the new vectors are deleted again and the old state is untouched;
 3. delete the document's other vectors (the old chunks, and leftovers of any earlier failed
    cleanup). If this fails the ingest still succeeds; the next ingest removes them.
+
+A chunk whose text is the same as before keeps its id, so citations and learned answers still
+point to it after an edit elsewhere in the document.
 
 Ingests of the same ``(tenant, uri)`` run one at a time (a shared :class:`KeyedLock`), so two
 jobs for one new file cannot both create a document. The unique index on
@@ -18,7 +23,7 @@ jobs for one new file cannot both create a document. The unique index on
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
@@ -48,6 +53,9 @@ from kbbot.domain.ports import (
 )
 
 log = structlog.get_logger(__name__)
+
+# Called with the tenant and the ids of chunks before they are removed.
+ChunksRemoved = Callable[[str, Collection[str]], Awaitable[object]]
 
 
 class IngestStatus(StrEnum):
@@ -104,6 +112,7 @@ class IngestDocument:
         documents: DocumentRepository,
         embed_batch_size: int = 16,
         locks: KeyedLock | None = None,
+        on_chunks_removed: ChunksRemoved | None = None,
     ) -> None:
         if embed_batch_size <= 0:
             raise ValidationFailed("embed_batch_size must be > 0")
@@ -114,6 +123,7 @@ class IngestDocument:
         self._documents = documents
         self._batch = embed_batch_size
         self._locks = KeyedLock() if locks is None else locks
+        self._on_chunks_removed = on_chunks_removed
 
     async def execute(self, request: IngestRequest) -> IngestResult:
         """Ingest ``request``; unchanged content (same hash) is skipped unless ``force``."""
@@ -126,10 +136,10 @@ class IngestDocument:
         digest = content_hash(title, parsed.markdown)
 
         existing = await self._documents.get_document_by_uri(request.tenant_id, request.uri)
+        old = await self._documents.list_chunks(request.tenant_id, existing.id) if existing else []
         if existing is not None and existing.content_hash == digest and not request.force:
-            chunk_count = len(await self._documents.list_chunks(request.tenant_id, existing.id))
             log.info("ingest.skipped", document_id=existing.id, reason="unchanged")
-            return IngestResult(status=IngestStatus.SKIPPED, document=existing, chunks=chunk_count)
+            return IngestResult(status=IngestStatus.SKIPPED, document=existing, chunks=len(old))
 
         with log_step("ingest.chunk"):
             text_chunks = self._chunker.chunk(replace(parsed, title=title))
@@ -137,9 +147,14 @@ class IngestDocument:
             raise ValidationFailed(f"No text to index in {request.filename}")
 
         document = self._document(request, parsed, title, digest, existing)
-        chunks = [self._chunk(document, text_chunk) for text_chunk in text_chunks]
+        ids = _keep_ids(old, text_chunks)
+        chunks = [self._chunk(document, c, i) for c, i in zip(text_chunks, ids, strict=True)]
         records = await self._embed(document, chunks)
-        await self._write(document, chunks, records)
+        old_ids = {c.id for c in old}
+        removed = old_ids - set(ids)
+        if removed and self._on_chunks_removed is not None:
+            await self._on_chunks_removed(request.tenant_id, removed)
+        await self._write(document, chunks, records, old_ids=old_ids)
         log.info("ingest.done", document_id=document.id, chunks=len(chunks))
         return IngestResult(status=IngestStatus.INGESTED, document=document, chunks=len(chunks))
 
@@ -173,9 +188,9 @@ class IngestDocument:
         )
 
     @staticmethod
-    def _chunk(document: Document, text_chunk: TextChunk) -> Chunk:
+    def _chunk(document: Document, text_chunk: TextChunk, chunk_id: str) -> Chunk:
         return Chunk(
-            id=new_id(),
+            id=chunk_id,
             tenant_id=document.tenant_id,
             document_id=document.id,
             text=text_chunk.text,
@@ -215,7 +230,12 @@ class IngestDocument:
     # ------------------------------------------------------------------ writing
 
     async def _write(
-        self, document: Document, chunks: Sequence[Chunk], records: Sequence[VectorRecord]
+        self,
+        document: Document,
+        chunks: Sequence[Chunk],
+        records: Sequence[VectorRecord],
+        *,
+        old_ids: Collection[str],
     ) -> None:
         new_ids = [record.id for record in records]
         with log_step("ingest.index", chunks=len(records)):
@@ -223,7 +243,8 @@ class IngestDocument:
         try:
             await self._documents.save_document_with_chunks(document, chunks)
         except Exception:
-            await self._discard_vectors(document.tenant_id, new_ids)
+            added = [i for i in new_ids if i not in old_ids]  # the others are still in use
+            await self._discard_vectors(document.tenant_id, added)
             raise
         try:
             removed = await self._vectors.delete_by_document(
@@ -243,3 +264,11 @@ class IngestDocument:
             await self._vectors.delete_ids(tenant_id, ids)
         except Exception as exc:  # leftovers are removed by the next successful ingest
             log.warning("ingest.rollback_failed", count=len(ids), error=type(exc).__name__)
+
+
+def _keep_ids(old: Sequence[Chunk], new: Sequence[TextChunk]) -> list[str]:
+    """An id for each new chunk: that of an old chunk with the same text, or a new one."""
+    known: dict[str, list[str]] = {}
+    for chunk in reversed(old):
+        known.setdefault(chunk.text, []).append(chunk.id)
+    return [known[c.text].pop() if known.get(c.text) else new_id() for c in new]
