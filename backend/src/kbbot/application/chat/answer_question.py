@@ -8,9 +8,8 @@ guardrails -> conversation -> rewrite -> route -> documents and/or shop data -> 
   to judge whether the sources help. If not, it answers ``NO_ANSWER``; the start of the stream
   is held back until it cannot be that marker, which is replaced by the fixed text. Such
   messages are saved with ``answered: false`` (the gap report reads that).
-* **Shop data is best effort:** if no usable query comes out (:class:`SQLNotAnswerable`,
-  :class:`UnsafeSQL`, :class:`SQLExecutionFailed`), the documents are searched instead. This
-  also catches questions routed to the database by mistake.
+* **Shop data is best effort:** if no usable query comes out, or there is no shop database, the
+  documents are searched instead. This also catches questions routed there by mistake.
 * **Saved:** the user's message before any model call, the answer with its metadata (route,
   sources, SQL, timings, token usage) before ``Done``. If the answer breaks off, the part the
   user saw is saved with the error code.
@@ -53,6 +52,7 @@ from kbbot.core.errors import (
     DomainError,
     LLMOutputInvalid,
     NotFound,
+    ServiceUnavailable,
     SQLExecutionFailed,
     SQLNotAnswerable,
     UnsafeSQL,
@@ -92,7 +92,10 @@ BUSY = {
     Language.EN: "The assistant is busy right now. Please try again in a minute.",
     Language.BN: "সহকারী এই মুহূর্তে ব্যস্ত। অনুগ্রহ করে এক মিনিট পরে আবার চেষ্টা করুন।",
 }
-INTERNAL_ERROR = Error(code="internal-error", message="Something went wrong. Please try again.")
+FAILED = {
+    Language.EN: "Something went wrong. Please try again.",
+    Language.BN: "কোথাও একটি সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।",
+}
 SHOP_DATA = "Shop database"
 TITLE_CHARS = 80
 SNIPPET_CHARS = 300
@@ -100,7 +103,17 @@ PROMPT_ROWS = 50  # of the result; the user gets every row in the SqlBlock
 PROMPT_CELL_CHARS = 200
 
 _LANGUAGE_NAMES = {Language.EN: "English", Language.BN: "Bangla"}
-_NO_QUERY = (SQLNotAnswerable, UnsafeSQL, SQLExecutionFailed)
+# The shop data gives no answer: no usable query (or no usable model output), or no database.
+_NO_SHOP_DATA = (
+    SQLNotAnswerable,
+    UnsafeSQL,
+    SQLExecutionFailed,
+    LLMOutputInvalid,
+    ServiceUnavailable,
+)
+# These messages name the provider or say how to fix the server.
+_BUSY_ERRORS = (*LLM_ERRORS, ServiceUnavailable)
+_MARKUP = " \t\r\n*_`\"'"  # models sometimes write **NO_ANSWER** or `NO_ANSWER`
 # [1], [1, 2]; gpt-oss writes 【1】 or 【1†source】, whose brackets ``plain`` has replaced.
 _CITED = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)(?:†[^\]]*)?\]")
 
@@ -283,12 +296,12 @@ class AnswerQuestion:
 
     async def _fail(self, turn: _Turn, exc: Exception) -> Error:
         if isinstance(exc, DomainError):
-            # Model errors name the provider: that is for the log, not for a customer.
-            message = BUSY[turn.language] if isinstance(exc, LLM_ERRORS) else exc.message
-            error = Error(code=exc.code, message=message)
+            # The error's own message is for the log, not for a customer.
+            messages = BUSY if isinstance(exc, _BUSY_ERRORS) else FAILED
+            error = Error(code=exc.code, message=messages[turn.language])
             log.warning("chat.failed", code=exc.code, error=exc.message)
         else:
-            error = INTERNAL_ERROR
+            error = Error(code="internal-error", message=FAILED[turn.language])
             log.error("chat.failed", code=error.code, exc_info=exc)
         if turn.text:
             turn.answered = False
@@ -381,9 +394,10 @@ class AnswerQuestion:
                     yield plain(token)
                     continue
                 held = (held + plain(token)).lstrip()
-                if held.startswith(NO_ANSWER):
+                bare = held.lstrip(_MARKUP)
+                if bare.startswith(NO_ANSWER):
                     turn.answered = False  # read on (without showing it) to get the usage
-                elif not NO_ANSWER.startswith(held):
+                elif not NO_ANSWER.startswith(bare):
                     yield held
                     held = None
         if held is None or not turn.answered:
@@ -418,9 +432,9 @@ class AnswerQuestion:
         with turn.timed("sql"):
             try:
                 return await self._generate_sql.execute(turn.tenant_id, question, usage=turn.usage)
-            except _NO_QUERY as exc:
+            except _NO_SHOP_DATA as exc:
                 turn.metadata["sql_error"] = exc.code
-                log.info("chat.no_shop_data", code=exc.code)
+                log.warning("chat.no_shop_data", code=exc.code, error=exc.message)
                 return None
 
 

@@ -8,7 +8,7 @@ import pytest
 from kbbot.application.chat.answer_question import (
     BUSY,
     DONT_KNOW,
-    INTERNAL_ERROR,
+    FAILED,
     PROMPT_ROWS,
     AnswerQuestion,
 )
@@ -27,6 +27,7 @@ from kbbot.application.chat.router import RouteQuestion
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.generate_sql import GenerateSQL, SQLAnswer, SQLContext
 from kbbot.core.errors import (
+    LLMOutputInvalid,
     LLMUnavailable,
     NotFound,
     RateLimited,
@@ -34,6 +35,7 @@ from kbbot.core.errors import (
     SQLExecutionFailed,
     SQLNotAnswerable,
     UnsafeSQL,
+    ValidationFailed,
 )
 from kbbot.domain.models import (
     Conversation,
@@ -284,7 +286,14 @@ async def test_no_sources_means_i_dont_know_without_a_model_call(
 
 
 @pytest.mark.parametrize(
-    "tokens", [("NO_ANSWER",), ("NO", "_ANS", "WER", ". Sorry"), (" NO_ANSWER",)]
+    "tokens",
+    [
+        ("NO_ANSWER",),
+        ("NO", "_ANS", "WER", ". Sorry"),
+        (" NO_ANSWER",),
+        ("**", "NO_", "ANSWER**"),
+        ("`NO_ANSWER`",),
+    ],
 )
 async def test_the_no_answer_marker_is_never_shown(world: World, tokens: tuple[str, ...]) -> None:
     events = await world.ask(TokenLLM(*tokens), "Do you sell gift cards?")
@@ -294,7 +303,9 @@ async def test_the_no_answer_marker_is_never_shown(world: World, tokens: tuple[s
     assert world.last.metadata["usage"]["llm_calls"] == 2  # the marker's tokens count too
 
 
-@pytest.mark.parametrize("tokens", [("NO",), ("NO", ", sorry"), ("N", "ot ", "yet.")])
+@pytest.mark.parametrize(
+    "tokens", [("NO",), ("NO", ", sorry"), ("N", "ot ", "yet."), ("**", "No**, sorry"), ("**",)]
+)
 async def test_answers_that_start_like_the_marker_are_shown(
     world: World, tokens: tuple[str, ...]
 ) -> None:
@@ -304,7 +315,14 @@ async def test_answers_that_start_like_the_marker_are_shown(
 
 
 @pytest.mark.parametrize(
-    "error", [SQLNotAnswerable("no"), UnsafeSQL("no"), SQLExecutionFailed(detail="x")]
+    "error",
+    [
+        SQLNotAnswerable("no"),
+        UnsafeSQL("no"),
+        SQLExecutionFailed(detail="x"),
+        LLMOutputInvalid("not JSON"),
+        ServiceUnavailable("The shop database is missing"),
+    ],
 )
 async def test_without_a_usable_query_the_documents_are_searched(
     world: World, error: Exception
@@ -432,7 +450,8 @@ async def test_a_failing_source_ends_with_an_error_event(world: World) -> None:
     world.retrieve.results = ServiceUnavailable("Install the ml extra")
     for route in ("rag", "hybrid"):  # hybrid runs in a task group: the error is unwrapped
         events = await world.ask(FakeLLM([routed(route)]), "Can I cancel ORD-100001?")
-        assert events[-1] == Error(code=ServiceUnavailable.code, message="Install the ml extra")
+        # The error says how to fix the server: that is for the log, not for a customer.
+        assert events[-1] == Error(code=ServiceUnavailable.code, message=BUSY[Language.EN])
         assert "Done" not in kinds(events)
     # Only the questions are saved: there was no answer to keep.
     assert {m.role for m in world.conversations.messages} == {Role.USER}
@@ -459,11 +478,20 @@ async def test_an_empty_answer_is_an_error(world: World) -> None:
     assert events[-1] == Error(code="llm-invalid-output", message=BUSY[Language.EN])
 
 
-async def test_unexpected_errors_hide_their_details(world: World) -> None:
-    world.retrieve.results = RuntimeError("secret path C:/x")
-    events = await world.ask(FakeLLM([routed("rag")]), "Return window?")
-    assert events[-1] == INTERNAL_ERROR
-    assert "secret" not in str(events)
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (RuntimeError("secret path C:/x"), "internal-error"),
+        (ValidationFailed("secret path C:/x"), ValidationFailed.code),
+    ],
+)
+async def test_unexpected_errors_hide_their_details(
+    world: World, error: Exception, code: str
+) -> None:
+    world.retrieve.results = error
+    for question, language in [("Return window?", Language.EN), ("ওয়ারেন্টি কী?", Language.BN)]:
+        events = await world.ask(FakeLLM([routed("rag")]), question)
+        assert events[-1] == Error(code=code, message=FAILED[language])
 
 
 async def test_an_answer_that_cannot_be_saved_is_not_done(

@@ -1,11 +1,13 @@
 """LLM adapter tests against a mocked OpenAI-compatible HTTP API (respx)."""
 
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 import pytest
 import respx
+import structlog
 from pydantic import BaseModel
 
 from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable, RateLimited
@@ -45,7 +47,7 @@ def completion(
     }
 
 
-def sse(*tokens: str, usage: tuple[int, int] | None = None) -> bytes:
+def sse(*tokens: str, usage: tuple[int, int] | None = None, finish: str | None = None) -> bytes:
     events = []
     for token in tokens:
         chunk = {
@@ -53,7 +55,7 @@ def sse(*tokens: str, usage: tuple[int, int] | None = None) -> bytes:
             "object": "chat.completion.chunk",
             "created": 1,
             "model": "llama-test",
-            "choices": [{"index": 0, "delta": {"content": token}, "finish_reason": None}],
+            "choices": [{"index": 0, "delta": {"content": token}, "finish_reason": finish}],
         }
         events.append(f"data: {json.dumps(chunk)}\n\n")
     if usage:  # the last chunk of a stream with include_usage: no choices
@@ -154,6 +156,40 @@ async def test_stream_yields_tokens(llm: OpenAICompatibleLLM) -> None:
 
 
 @respx.mock
+@pytest.mark.parametrize(("finish", "cut_off"), [("length", True), ("stop", False)])
+async def test_an_answer_cut_off_by_the_token_limit_is_logged(
+    llm: OpenAICompatibleLLM, finish: str, cut_off: bool
+) -> None:
+    respx.post(URL).mock(
+        return_value=httpx.Response(
+            200, content=sse("1, 2,", finish=finish), headers={"content-type": "text/event-stream"}
+        )
+    )
+    with structlog.testing.capture_logs() as logs:
+        assert [t async for t in llm.stream(PROMPT, max_tokens=5)] == ["1, 2,"]
+    assert any(entry["event"] == "llm.answer_cut_off" for entry in logs) is cut_off
+
+
+class BrokenBody(httpx.AsyncByteStream):
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield sse("Your ").removesuffix(b"data: [DONE]\n\n")
+        raise httpx.ReadError("connection reset")
+
+
+@respx.mock
+async def test_a_connection_lost_while_streaming_is_unavailable(llm: OpenAICompatibleLLM) -> None:
+    respx.post(URL).mock(
+        return_value=httpx.Response(
+            200, stream=BrokenBody(), headers={"content-type": "text/event-stream"}
+        )
+    )
+    stream = aiter(llm.stream(PROMPT))
+    assert await anext(stream) == "Your "
+    with pytest.raises(LLMUnavailable):
+        await anext(stream)
+
+
+@respx.mock
 async def test_usage_of_streams_and_structured_calls_is_collected(
     llm: OpenAICompatibleLLM,
 ) -> None:
@@ -225,6 +261,29 @@ async def test_complete_json_retries_once_with_validation_error(llm: OpenAICompa
     retry_messages = json.loads(route.calls.last.request.content)["messages"]
     assert retry_messages[-2] == {"role": "assistant", "content": '{"route": "sql"}'}
     assert "language" in retry_messages[-1]["content"]  # the validation error is sent back
+
+
+def json_mode_failure() -> httpx.Response:
+    """What Groq answers when the model's output is not valid JSON in JSON mode."""
+    error = {
+        "message": "Failed to generate JSON. Please adjust your prompt.",
+        "type": "invalid_request_error",
+        "code": "json_validate_failed",
+        "failed_generation": "Sure! Here it is",
+    }
+    return httpx.Response(400, json={"error": error})
+
+
+@respx.mock
+async def test_json_mode_failures_are_retried_once(llm: OpenAICompatibleLLM) -> None:
+    valid = httpx.Response(200, json=completion('{"route": "sql", "language": "en"}'))
+    route = respx.post(URL).mock(side_effect=[json_mode_failure(), valid])
+    assert (await llm.complete_json(PROMPT, Decision)).route == "sql"
+    assert route.call_count == 2
+
+    route = respx.post(URL).mock(side_effect=[json_mode_failure(), json_mode_failure()])
+    with pytest.raises(LLMOutputInvalid):  # not "unavailable": the provider is fine
+        await llm.complete_json(PROMPT, Decision)
 
 
 @respx.mock

@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from typing import Any, TypeVar
 
+import httpx
 import openai
 import structlog
 from openai import AsyncOpenAI
@@ -28,6 +29,8 @@ RETRYABLE: tuple[type[Exception], ...] = (
     openai.InternalServerError,
     openai.APIConnectionError,  # includes APITimeoutError
 )
+# Groq answers HTTP 400 with this code when the model's output is not JSON in JSON mode.
+JSON_MODE_FAILED = "json_validate_failed"
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(?P<body>.*?)\s*```\s*$", re.DOTALL)
 
 log = structlog.get_logger(__name__)
@@ -99,6 +102,8 @@ class OpenAICompatibleLLM:
         except openai.RateLimitError as exc:
             raise RateLimited(f"{self.provider} rate limit reached") from exc
         except openai.APIStatusError as exc:
+            if exc.code == JSON_MODE_FAILED:
+                raise LLMOutputInvalid(f"{self.provider} got no valid JSON from the model") from exc
             raise LLMUnavailable(f"{self.provider} returned HTTP {exc.status_code}") from exc
         except openai.APIConnectionError as exc:
             raise LLMUnavailable(f"{self.provider} is unreachable: {type(exc).__name__}") from exc
@@ -181,9 +186,13 @@ class OpenAICompatibleLLM:
                         prompt_tokens=chunk.usage.prompt_tokens,
                         completion_tokens=chunk.usage.completion_tokens,
                     )
-                if chunk.choices and chunk.choices[0].delta.content:
+                if not chunk.choices:
+                    continue
+                if chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
-        except openai.APIError as exc:
+                if chunk.choices[0].finish_reason == "length":  # reasoning tokens count too
+                    log.warning("llm.answer_cut_off", model=self._model, max_tokens=max_tokens)
+        except (openai.APIError, httpx.HTTPError) as exc:  # the SDK does not wrap read errors
             raise LLMUnavailable(f"{self.provider} stream failed") from exc
         self._log_usage(spent, started, kind="stream")
         if usage is not None:
@@ -201,11 +210,13 @@ class OpenAICompatibleLLM:
             "json_output", schema=json.dumps(schema.model_json_schema(), ensure_ascii=False)
         )
         conversation = [LLMMessage("system", instruction), *messages]
-        result = await self._complete(conversation, temperature=temperature, json_mode=True)
-        if usage is not None:
-            usage.add(result.usage)
         try:
+            result = await self._complete(conversation, temperature=temperature, json_mode=True)
+            if usage is not None:
+                usage.add(result.usage)
             return schema.model_validate_json(_strip_fences(result.text))
+        except LLMOutputInvalid:  # rejected by the provider: there is no output to repair
+            log.warning("llm.json_rejected", model=self._model)
         except ValidationError as first_error:
             log.warning("llm.json_invalid", model=self._model, errors=first_error.error_count())
             repair = render_prompt("json_repair", errors=str(first_error))

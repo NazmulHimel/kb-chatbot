@@ -307,6 +307,12 @@ Decisions the user made:
     - Model errors no longer name the provider to the customer ("The assistant is busy right now…", in their language).
     - Result: policy, unknown, hybrid, follow-up and Bangla questions were answered correctly in 1–3.2 s, including the Bangla follow-up "আর তার আগের মাসে?"; both Bangla counts match the database.
   - **Tests:** 32 unit tests and 2 integration tests through the real container (tenant scoping, saved metadata and citations, history). Seven behaviours were each broken on purpose, and tests failed every time.
+  - **Fixes from the 9.5 check:**
+    - Without a shop database the customer saw our setup hint ("Run: … seed_shop_db.py"). Now the documents are searched, and no error's own message reaches a customer: they get "busy" or "something went wrong" in their language.
+    - Unusable model output while writing SQL ended the chat; now the documents are searched.
+    - `**NO_ANSWER**` and `` `NO_ANSWER` `` were shown as the answer.
+    - Groq's HTTP 400 `json_validate_failed` counted as an outage; now it gets the one retry, then `LLMOutputInvalid`. A connection lost mid-stream is `LLMUnavailable`, not an unknown error.
+    - "List all products" (50 rows) was silently cut off at `max_answer_tokens`. gpt-oss's reasoning counts towards it. The answer now names at most 10 items (every row is in the `SqlBlock`), about 450 tokens in the same test, and a cut-off answer is logged as `llm.answer_cut_off`.
 - 9.5 API:
   - `api/sse.py` (event serialiser + `StreamingResponse`, no new dependency).
   - `POST /chat` (body: question, conversation_id?).
