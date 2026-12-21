@@ -20,3 +20,28 @@ repos:
         language: system
         pass_filenames: false
         files: ^backend/src/
+      # The frontend hooks need Node.js 24 and `npm install` in frontend/.
+      - id: frontend-format
+        name: prettier
+        entry: npm --prefix frontend run format:check
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+      - id: frontend-lint
+        name: eslint
+        entry: npm --prefix frontend run lint
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+      - id: frontend-types
+        name: tsc
+        entry: npm --prefix frontend run typecheck
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+      - id: frontend-api-types
+        name: API types are current
+        entry: npm --prefix frontend run check:api
+        language: system
+        pass_filenames: false
+        files: ^(frontend/|backend/openapi\.json$)

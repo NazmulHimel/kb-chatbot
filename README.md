@@ -6,7 +6,7 @@ or Bangla, with citations. The knowledge base updates itself from sources and ve
 
 - Backend: Python 3.11, FastAPI, clean/hexagonal modular monolith (`backend/src/kbbot`).
 - Embeddings: BAAI/bge-m3 (local). LLM: Groq (OpenAI-compatible API), Ollama optional.
-- Frontend: Next.js (added in a later phase).
+- Frontend: Next.js, TypeScript, Tailwind CSS, shadcn/ui (`frontend/`, being built in Phase 3).
 
 Architecture decisions live in [`docs/adr/`](docs/adr/). The step-by-step build plan is
 [`docs/DEVELOPMENT_PROMPTS.md`](docs/DEVELOPMENT_PROMPTS.md).
@@ -81,3 +81,26 @@ now:
 ```powershell
 curl.exe -X POST http://127.0.0.1:8000/api/v1/admin/resync
 ```
+
+## Frontend quick start
+
+Needs Node.js 24 (with nvm: `nvm install 24`, then `nvm use 24`):
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env.local   # optional: the defaults fit a local backend
+npm run dev                         # http://localhost:3000
+npm run check                       # API types, format, lint, types, tests, production build
+```
+
+After changing the backend's API, update its schema and the types generated from it:
+
+```powershell
+.\backend\.venv\Scripts\python.exe backend\scripts\export_openapi.py
+npm --prefix frontend run types:api
+```
+
+`npm run dev` and `npm start` only accept connections from this computer: there is no login yet, and
+the frontend passes calls on to the backend. The documentation that matches the installed Next.js
+version is in `frontend/node_modules/next/dist/docs`.

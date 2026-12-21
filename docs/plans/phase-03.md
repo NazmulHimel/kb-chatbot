@@ -21,7 +21,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | Before | Do this |
 |---|---|
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
-| 11.2 | Install Node 24 (nodejs.org or `winget install OpenJS.NodeJS.24`) and open a new terminal. `node --version` must show v24. |
+| 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
@@ -71,6 +71,18 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - Folders as in the prompt: `src/app`, `src/features/{chat,admin}`, `src/components/ui`, `src/lib`.
   - Settings checked with Zod at startup. The Bangla font is bundled, not loaded from Google at runtime.
   - `npm run check` = lint + format check + types + tests + build. Pre-commit hooks for the frontend.
+
+  ✅ *Done, with these changes and additions:*
+  - **Only this PC can open it:** `npm run dev` and `npm start` listen on 127.0.0.1. By default Next.js listens on the whole network, which would open the admin endpoints to it once 11.3 forwards calls. Docker (14.1) needs its own setting.
+  - **Wrong settings stop the server** with a list of what is wrong; Next.js alone would keep running and answer with error 500.
+  - **Language:** chosen by cookie, else by the browser's preference, else English. The switch comes in 11.5.
+  - **Fonts:** English uses the system font, Bangla the bundled Noto Sans Bengali. Nothing is loaded from other servers.
+  - **Turned off** although the template turns them on: `cacheComponents` (it prerenders pages, and all of ours depend on the visitor) and the features that write instructions for coding tools into the repository.
+  - **ESLint 9** no longer gets updates, but three plugins of Next's lint setup do not support 10 yet. It only runs during development.
+  - **shadcn/ui** now brings its own package `cn` instead of `clsx` and `tailwind-merge`. Package versions are exact.
+  - **Stricter than the template:** array access may be undefined, a forgotten `await` and an incomplete `switch` are errors, and npm refuses an older Node.
+  - **Checked:** production and development server, both languages, a missing Bangla text, outdated API types and Node 20 are all noticed.
+  - Component folders appear with their first component (11.4, 12.2). The page itself is only a title so far.
 - **11.3 Connection to the API**
   - The forwarding route from decision 1, for JSON, uploads and the answer stream; cancelling in the browser cancels the backend call.
   - `src/lib/sse.ts`: reads the POST stream with `fetch` and `ReadableStream`. A stream that ends without `done` or `error` counts as broken off.
