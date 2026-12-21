@@ -272,6 +272,17 @@ async def test_votes_never_overrule_a_review(world: World, status: ReviewStatus)
     assert await world.indexed() == []
 
 
+async def test_votes_neither_change_nor_approve_an_edited_item(world: World) -> None:
+    await world.vote("u1")
+    edited = replace(world.verified, answer="Within 7 days, unused.", edited=True)
+    await world.knowledge.save_verified_answer(edited)
+    for user in ("u2", "u3", "u4"):
+        await world.vote(user, message=answer("Within 8 days [1]."))
+    assert world.verified == replace(edited, approvals=4)
+    assert world.verified.status is ReviewStatus.PENDING
+    assert await world.indexed() == []
+
+
 async def test_threshold_zero_leaves_approval_to_admins() -> None:
     world = World(threshold=0)
     for i in range(5):

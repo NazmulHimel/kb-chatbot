@@ -213,6 +213,7 @@ def verified_answer_to_row(answer: VerifiedAnswer) -> VerifiedAnswerRow:
         status=answer.status.value,
         source_message_id=answer.source_message_id,
         approvals=answer.approvals,
+        edited=answer.edited,
         created_at=answer.created_at,
         updated_at=answer.updated_at,
     )
@@ -227,6 +228,7 @@ def verified_answer_from_row(row: VerifiedAnswerRow) -> VerifiedAnswer:
         status=ReviewStatus(row.status),
         source_message_id=row.source_message_id,
         approvals=row.approvals,
+        edited=row.edited,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -241,6 +243,7 @@ def sql_example_to_row(example: SQLExample) -> SQLExampleRow:
         status=example.status.value,
         source_message_id=example.source_message_id,
         approvals=example.approvals,
+        edited=example.edited,
         created_at=example.created_at,
         updated_at=example.updated_at,
     )
@@ -255,6 +258,7 @@ def sql_example_from_row(row: SQLExampleRow) -> SQLExample:
         status=ReviewStatus(row.status),
         source_message_id=row.source_message_id,
         approvals=row.approvals,
+        edited=row.edited,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

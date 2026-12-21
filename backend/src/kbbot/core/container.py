@@ -21,7 +21,9 @@ from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
 from kbbot.application.learning.library import KnowledgeLibrary
 from kbbot.application.learning.record_feedback import RecordFeedback
+from kbbot.application.learning.review import ReviewKnowledge
 from kbbot.application.retrieval.retrieve import Retrieve
+from kbbot.application.sql.check import CheckSQL
 from kbbot.application.sql.examples import ImportSqlExamples
 from kbbot.application.sql.generate_sql import GenerateSQL
 from kbbot.application.sql.schema_catalog import (
@@ -183,6 +185,20 @@ class Container:
             library=self.knowledge_library,
             auto_approve_threshold=self.settings.learning.auto_approve_threshold,
             locks=self.knowledge_locks,
+        )
+
+    @property
+    def review_knowledge(self) -> ReviewKnowledge:
+        """Admin decisions about learned answers and SQL examples."""
+        check_sql = CheckSQL(
+            validator=self.sql_validator,
+            catalog=self.schema_catalog,
+            shop=self.shop,
+            clock=self.clock,
+            timeout_s=self.settings.sql.timeout_s,
+        )
+        return ReviewKnowledge(
+            library=self.knowledge_library, check_sql=check_sql, locks=self.knowledge_locks
         )
 
     @property

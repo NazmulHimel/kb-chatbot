@@ -5,8 +5,8 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 ## Project status
 
 - Phase 1, Prompts 1-5: implemented and committed.
-- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 9 (chat orchestration) is complete: 9.1 (guardrails and PII masking), 9.2 (follow-up rewriting), 9.3 (router), 9.4 (answer use case) and 9.5 (chat API with SSE). Prompt 10 (learning loop) has started: 10.1 (feedback and auto-approval) is done, 10.2 (review) is next. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 1027 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
+- Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 9 (chat orchestration) is complete: 9.1 (guardrails and PII masking), 9.2 (follow-up rewriting), 9.3 (router), 9.4 (answer use case) and 9.5 (chat API with SSE). Prompt 10 (learning loop) has started: 10.1 (feedback and auto-approval) and 10.2 (review) are done, 10.3 (gap report) is next. See [docs/plans/phase-02.md](plans/phase-02.md).
+- Backend quality gate: Ruff passes, strict MyPy passes, 1050 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -86,7 +86,7 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 ### Prompt 10 — Learning loop
 
 - [x] 10.1 Feedback recording and auto-approval.
-- [ ] 10.2 Review use cases and admin API.
+- [x] 10.2 Review use cases and admin API.
 - [ ] 10.3 Knowledge-gap report.
 - [ ] 10.4 Re-sync use case and scheduler.
 
@@ -99,4 +99,4 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Recommended next task
 
-Prompt 10.2, review: `application/learning/review.py` (approve, reject, edit) on top of `KnowledgeLibrary`, holding `container.knowledge_locks` for the item, and the admin API for `/admin/verified-answers` and `/admin/sql-examples`. Rejecting deletes the vector first; an edited SQL example must pass `SQLValidator`; editing an approved item re-indexes it; an edit of a pending item must survive later up-votes. Smaller open point: enable the fallback LLM (Groq's free tier limits quick bursts; one turn makes up to 4 calls). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.
+Prompt 10.3, the knowledge-gap report: `application/learning/gap_report.py` and `GET /admin/gap-report`. Inputs from the last `learning.gap_window_days`: assistant messages with `answered: false` (leave out `blocked` and `error`: those are not knowledge gaps) and answers with a thumbs-down. Both need new repository queries over all conversations of a tenant. Use `metadata.standalone_question`, embed in batches, cluster greedily by centroid cosine (`learning.gap_similarity`), count each question once even if it is both unanswered and voted down. Smaller open point: enable the fallback LLM (Groq's free tier limits quick bursts; one turn makes up to 4 calls). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.

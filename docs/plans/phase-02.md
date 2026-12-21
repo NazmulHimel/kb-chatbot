@@ -352,7 +352,6 @@ Decisions the user made:
   - **Tried live** (Groq, bge-m3): three users asked the same question in slightly different spelling and voted; the fourth asked it in other words and got the verified answer.
   - **Tests:** 35 for the use case and its rules, 3 through the real app, 1 for the migration with existing data. Twelve behaviours were each broken on purpose, and tests failed every time.
   - **Open for later:**
-    - 10.2: an admin's edit of a *pending* item must not be overwritten by the next up-vote.
     - 10.4: a verified answer outlives the document it came from. When a document changes, the answers based on it (`source_message_id` → `chunk_ids`) should go back to review.
     - Prompt 11: `GET /conversations/{id}` does not return the user's own rating yet.
     - Prompt 13: until then `X-User-ID` is not verified, so one person can vote as several. On a public server set the threshold to 0 first.
@@ -361,6 +360,17 @@ Decisions the user made:
   - Only approval embeds (`kind=verified_answer` / `sql_example`).
   - Reject removes any existing vector, so rejected items are never indexed.
   - Admin API: `GET /admin/verified-answers?status=`, `POST …/{id}/approve|reject`, `PATCH …/{id}`, and the same set for `/admin/sql-examples`.
+
+  ✅ *Done, with these additions:*
+  - **Fix from the 10.2 check:** see 10.1 (`7f8a353`).
+  - **API:** `container.review_knowledge` with `items`, `approve`, `reject` and `edit(question=None, text=None)`, for both kinds of item. Endpoints as planned, for the caller's tenant. The lists take `status`, `limit` and `offset`, start with the most votes and return `total`; `?status=pending` is the review queue.
+  - **Any order:** a rejected item can be approved later, an approved one rejected. Approving an approved item indexes it again. Reviews and votes of one item never run at the same time (`knowledge_locks`).
+  - **Edit** keeps the status; an approved item is indexed again at once. `edited` (migration `0005`) marks the item: from then on votes neither change its text nor approve it.
+  - **SQL is test-run** (`application/sql/check.py`: the validator's rules, then the query on the tenant's data) before an example is approved or a new query saved. 400 if it breaks a safety rule, 422 with the database's message ("no such column: …") if it does not run. That message is shown because only admins get here. Automatic approval by votes does not repeat this: the query has just run in the chat.
+  - **Hand-written examples** can be reviewed and edited in the same way. `load_sql_examples.py` keeps such edits, and `--force` resets them.
+  - **If the embedding model is missing**, approving or editing an approved item answers 503 and changes nothing.
+  - **Tried live** on a copy of the data: all 20 hand-written examples pass the test run; a wrong column is refused with a clear message; a voted chat answer appears in the queue and can be approved.
+  - **Tests:** 15 for the use case, 6 through the real app, 1 for votes on edited items. Ten behaviours were each broken on purpose, and tests failed every time.
 - 10.3 `application/learning/gap_report.py`:
   - Inputs: unanswered assistant messages + thumbs-down from the last `gap_window_days`.
   - Embeds the questions and clusters them greedily (centroid cosine ≥ `gap_similarity`, pure Python).

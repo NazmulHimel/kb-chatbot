@@ -45,6 +45,7 @@ class VerifiedAnswer:
     status: ReviewStatus = ReviewStatus.PENDING
     source_message_id: str | None = None
     approvals: int = 0
+    edited: bool = False  # by an admin: votes no longer change or approve it
     id: str = field(default_factory=new_id)
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)
@@ -64,6 +65,7 @@ class SQLExample:
     status: ReviewStatus = ReviewStatus.PENDING
     source_message_id: str | None = None
     approvals: int = 0
+    edited: bool = False  # by an admin: votes no longer change or approve it
     id: str = field(default_factory=new_id)
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)

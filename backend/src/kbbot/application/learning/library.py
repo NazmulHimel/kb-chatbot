@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 import structlog
@@ -17,7 +18,7 @@ LearnedItem = VerifiedAnswer | SQLExample
 
 
 class KnowledgeLibrary:
-    """Reads, saves and approves learned items. Only approval writes to the vector store."""
+    """Reads and saves learned items. Only approved ones are in the vector store."""
 
     def __init__(
         self, *, knowledge: KnowledgeRepository, embedder: EmbedderPort, vectors: VectorStorePort
@@ -37,8 +38,12 @@ class KnowledgeLibrary:
         else:
             await self._knowledge.save_sql_example(item)
 
-    async def sql_examples(self, tenant_id: str) -> list[SQLExample]:
-        return await self._knowledge.list_sql_examples(tenant_id)
+    async def items(
+        self, tenant_id: str, kind: KnowledgeKind, status: ReviewStatus | None = None
+    ) -> Sequence[LearnedItem]:
+        if kind is KnowledgeKind.VERIFIED_ANSWER:
+            return await self._knowledge.list_verified_answers(tenant_id, status=status)
+        return await self._knowledge.list_sql_examples(tenant_id, status=status)
 
     async def approve(self, item: LearnedItem) -> LearnedItem:
         """Index the item, then mark it approved.
@@ -56,3 +61,11 @@ class KnowledgeLibrary:
         await self.save(approved)
         log.info("learning.approved", kind=str(record.kind), item_id=item.id, votes=item.approvals)
         return approved
+
+    async def reject(self, item: LearnedItem) -> LearnedItem:
+        """Take the item out of the index, then mark it rejected."""
+        await self._vectors.delete_ids(item.tenant_id, [item.id])
+        rejected: LearnedItem = replace(item, status=ReviewStatus.REJECTED, updated_at=utcnow())
+        await self.save(rejected)
+        log.info("learning.rejected", item_id=item.id, votes=item.approvals)
+        return rejected

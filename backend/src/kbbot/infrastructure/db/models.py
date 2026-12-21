@@ -10,7 +10,17 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, TypeDecorator
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    TypeDecorator,
+    false,
+)
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -148,6 +158,7 @@ class VerifiedAnswerRow(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20))
     source_message_id: Mapped[str | None] = mapped_column(String(36))
     approvals: Mapped[int] = mapped_column(Integer, default=0)
+    edited: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class SQLExampleRow(TimestampMixin, Base):
@@ -161,6 +172,7 @@ class SQLExampleRow(TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20))
     source_message_id: Mapped[str | None] = mapped_column(String(36))
     approvals: Mapped[int] = mapped_column(Integer, default=0)
+    edited: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class IngestionJobRow(TimestampMixin, Base):

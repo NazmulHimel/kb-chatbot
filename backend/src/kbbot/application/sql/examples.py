@@ -301,6 +301,7 @@ class ImportSqlExamples:
                     question=seed.question,
                     sql=seed.sql,
                     status=ReviewStatus.APPROVED,
+                    edited=False,
                     updated_at=utcnow(),
                 )
                 save.append(reset)

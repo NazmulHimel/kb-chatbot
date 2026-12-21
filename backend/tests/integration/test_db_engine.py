@@ -24,7 +24,7 @@ async def test_memory_database_keeps_default_journal() -> None:
 
 
 def test_head_revision_reads_versions_folder(tmp_path: Path) -> None:
-    assert head_revision(ALEMBIC_DIR) == "0004"
+    assert head_revision(ALEMBIC_DIR) == "0005"
     assert head_revision(tmp_path) is None
 
 

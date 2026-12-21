@@ -1,0 +1,76 @@
+"""Schemas for reviewing learned knowledge."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from kbbot.application.learning.library import LearnedItem
+from kbbot.domain.models import ReviewStatus, SQLExample, VerifiedAnswer
+
+
+class _ItemOut(BaseModel):
+    id: str
+    question: str
+    status: ReviewStatus
+    approvals: int = Field(description="Different users who like the answer")
+    edited: bool = Field(description="Changed by an admin: votes no longer change or approve it")
+    source_message_id: str | None = Field(description="The answer it was learned from")
+    created_at: datetime
+    updated_at: datetime
+
+
+class VerifiedAnswerOut(_ItemOut):
+    """A question and its answer, reused for similar questions once approved."""
+
+    answer: str
+
+    @classmethod
+    def of(cls, item: LearnedItem) -> VerifiedAnswerOut:
+        assert isinstance(item, VerifiedAnswer)
+        return cls.model_validate(item, from_attributes=True)
+
+
+class SQLExampleOut(_ItemOut):
+    """A question and its query, shown to the SQL model once approved."""
+
+    sql: str
+
+    @classmethod
+    def of(cls, item: LearnedItem) -> SQLExampleOut:
+        assert isinstance(item, SQLExample)
+        return cls.model_validate(item, from_attributes=True)
+
+
+class VerifiedAnswerList(BaseModel):
+    items: list[VerifiedAnswerOut]
+    total: int = Field(description="With this status, on all pages")
+
+
+class SQLExampleList(BaseModel):
+    items: list[SQLExampleOut]
+    total: int = Field(description="With this status, on all pages")
+
+
+class _EditRequest(BaseModel):
+    """Only the given fields change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> Self:
+        if not self.model_dump(exclude_none=True):
+            raise ValueError("give at least one field to change")
+        return self
+
+
+class VerifiedAnswerEdit(_EditRequest):
+    answer: str | None = Field(default=None, max_length=10_000)
+
+
+class SQLExampleEdit(_EditRequest):
+    sql: str | None = Field(default=None, max_length=10_000)

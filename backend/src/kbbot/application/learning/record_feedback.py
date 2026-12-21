@@ -9,8 +9,8 @@ answers, by an admin or once enough different users agree:
 * Votes against count too: up-votes minus down-votes must reach ``auto_approve_threshold``
   (0 turns automatic approval off).
 * While an item is pending it follows the newest up-voted answer, so an answer from before a
-  policy change is not the one that gets approved. Approved and rejected items are an admin's
-  decision: votes only update their count.
+  policy change is not the one that gets approved. Items that are approved, rejected
+  or edited by an admin are settled: votes only update their count.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ class RecordFeedback:
             if rating is Rating.DOWN or await self._already_known(lesson):
                 return
             item = _new_item(await self._newest_liked(votes, lesson) or lesson, ups)
-        elif stored.status is ReviewStatus.PENDING:
+        elif stored.status is ReviewStatus.PENDING and not stored.edited:
             item = _follow(stored, await self._newest_liked(votes, lesson), ups)
         else:
             item = replace(stored, approvals=ups)
@@ -121,6 +121,7 @@ class RecordFeedback:
             await self._library.save(item)
         if (
             item.status is ReviewStatus.PENDING
+            and not item.edited
             and rating is Rating.UP
             and 0 < self._threshold <= ups - downs
         ):
@@ -143,8 +144,12 @@ class RecordFeedback:
         if lesson.kind is not KnowledgeKind.SQL_EXAMPLE:
             return False
         wanted = (question_key(lesson.question), sql_key(lesson.text))
-        examples = await self._library.sql_examples(lesson.tenant_id)
-        return any((question_key(e.question), sql_key(e.sql)) == wanted for e in examples)
+        examples = await self._library.items(lesson.tenant_id, lesson.kind)
+        return any(
+            (question_key(e.question), sql_key(e.sql)) == wanted
+            for e in examples
+            if isinstance(e, SQLExample)
+        )
 
 
 def count_votes(votes: Sequence[Feedback]) -> tuple[int, int]:
