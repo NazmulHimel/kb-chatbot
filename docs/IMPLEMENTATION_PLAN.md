@@ -92,17 +92,50 @@ Detailed plan: [docs/plans/phase-02.md](plans/phase-02.md).
 
 ## Phase 3 — Product and delivery (Prompts 11-14)
 
-- [ ] Prompt 11: build the Next.js chat UI and widget.
-- [ ] Prompt 12: build the admin panel.
-- [ ] Prompt 13: add JWT auth, tenant security, widget keys, and evaluation suite.
-- [ ] Prompt 14: add Docker packaging, CI, documentation, and final delivery checks.
+Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (proposed, waiting for approval). Steps are in the order they will be built: login comes before the admin panel.
+
+### Prompt 11 — Chat UI and widget
+
+- [ ] 11.1 Backend for the chat page (conversation list, own rating, passages, stopped answers, OpenAPI export).
+- [ ] 11.2 Frontend scaffold.
+- [ ] 11.3 Connection to the API and the answer stream.
+- [ ] 11.4 Chat page.
+- [ ] 11.5 Conversations, language switch, accessibility.
+- [ ] 11.6 Widget and browser tests.
+
+### Prompt 13, part 1 — Login and security
+
+- [ ] 13.1 Users and first admin.
+- [ ] 13.2 Tokens and roles in the backend.
+- [ ] 13.3 Login in the frontend.
+- [ ] 13.4 Widget keys.
+- [ ] 13.5 Hardening (rate limits, headers, production checks, personal columns in SQL).
+
+### Prompt 12 — Admin panel
+
+- [ ] 12.1 Backend for the panel (conversations, statistics).
+- [ ] 12.2 Frame and sources.
+- [ ] 12.3 Knowledge review.
+- [ ] 12.4 Schema.
+- [ ] 12.5 Insights.
+- [ ] 12.6 Conversations and widget keys.
+
+### Prompt 13, part 2 — Evaluation
+
+- [ ] 13.6 Sixty evaluation questions.
+- [ ] 13.7 Evaluation script and comparison.
+
+### Prompt 14 — Packaging, CI, documentation
+
+- [ ] 14.1 Docker.
+- [ ] 14.2 CI.
+- [ ] 14.3 README and ADRs.
+- [ ] 14.4 Final check from a fresh clone.
 
 ## Recommended next task
 
-Prompt 11, the Next.js chat UI and widget. Write its plan to `docs/plans/phase-03.md` first. Open points for Phase 3:
+11.1, the backend for the chat page, on a new branch `feature/phase-03`. Before it, migrate `app.db` and load the FAQ dataset; before 11.2, install Node 24 (see the table in the plan).
 
-- Prompt 11: `GET /conversations/{id}` does not return the user's own rating yet.
-- Prompt 12: the admin UI should send `updated_at` when approving and show `outdated` answers; the debug view needs its own admin route.
-- Prompt 13: `X-User-ID` and the admin endpoints are not protected yet (set `KBBOT_LEARNING__AUTO_APPROVE_THRESHOLD=0` on a public server until then). "Never return personal data" is only a prompt rule for SQL; the validator should enforce it.
+Do not put the server on the internet before 13.5: all endpoints are open, and `X-User-ID` is not checked.
 
 Smaller open point: enable the fallback LLM (Groq's free tier limits quick bursts; one turn makes up to 4 calls). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.

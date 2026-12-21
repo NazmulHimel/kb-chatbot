@@ -1,0 +1,161 @@
+# Phase 3 (Prompts 11–14) — Product and delivery: step-by-step plan
+
+- Status: proposed 2026-12-21, waiting for approval
+- Requirements: Prompts 11–14 in [`docs/DEVELOPMENT_PROMPTS.md`](../DEVELOPMENT_PROMPTS.md)
+- Progress is tracked as checkboxes in [`docs/IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
+
+## Context
+
+Phases 1 and 2 are built on `feature/phase-02`: the whole backend works, with 1,112 tests. There is no user interface, no login, no Docker setup and no CI yet. Phase 3 adds them.
+
+Decisions the user made (2026-12-21):
+- **Node 24** instead of the installed 20.18.
+- **Login before the admin panel.** The order is 11 → 13 (login and security) → 12 → 13 (evaluation) → 14. Step numbers keep the prompt's number, so 13.1–13.5 come before 12.1.
+
+Carried over from Phase 2: one commit per sub-step, tests green each time, plans in `docs/plans/`, and "check the previous step first".
+
+## What the user does, and when
+
+| Before | Do this |
+|---|---|
+| 11.1 | In `backend`: `.\tasks.ps1 migrate` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
+| 11.2 | Install Node 24 (nodejs.org or `winget install OpenJS.NodeJS.24`) and open a new terminal. `node --version` must show v24. |
+| 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
+| 14.1 | Start Docker Desktop (installed, not running). |
+| 14.2 | Push the branch to GitHub. Claude never pushes. |
+
+## Findings that shape Phase 3
+
+1. **The API lacks things the chat page needs.** There is no list of conversations, the user's own rating is not returned, and a full source passage cannot be opened. → 11.1
+2. **A stopped answer is lost.** If the browser disconnects, the question is saved but the text already shown is not. After a reload the question stands alone. → 11.1
+3. **The rows of an SQL result are not stored**, only the query and the row count. A reopened conversation shows those two and says that the result is not kept.
+4. **Anyone who can chat can query the whole shop.** Text-to-SQL filters by tenant, not by customer: a visitor could ask for the revenue or for somebody else's order. This is fine for shop staff, not for a public widget. → design decision 4
+5. **"Never return personal data" is only a prompt rule.** The validator accepts `SELECT email FROM customers`. → 13.5
+6. **Every endpoint is open**, including `/admin/*`, uploads and deletes, and `X-User-ID` can be anything. Do not put the server on the internet before 13.5.
+7. **`security.rate_limit` and `security.max_question_chars` exist in the settings but nothing uses them.** The second duplicates `chat.max_question_chars`. → 13.5
+8. **The newest tools do not all fit together** (checked in the npm registry on 2026-12-21). TypeScript must be below 6.1 for the lint rules and 5.x for `openapi-typescript`; the React and accessibility lint plugins do not support ESLint 10. → pins in 11.2
+
+## Design decisions
+
+1. **The browser only talks to Next.js.** A route handler, `src/app/api/v1/[...path]/route.ts`, forwards calls to FastAPI (`KBBOT_API_URL`, known only to the server).
+   - No CORS in the browser, and login tokens stay in `httpOnly` cookies that page scripts cannot read.
+   - One place attaches the identity: until 13.3 the tenant from the settings and a random user id from a cookie, afterwards the login token. Identity headers sent by the browser are dropped.
+   - It must pass the answer on piece by piece; 11.3 tests this.
+2. **Types come from the backend.** A script exports the OpenAPI schema to `backend/openapi.json`, and `openapi-typescript` generates the types. A backend test fails when the file is out of date. Zod checks the streamed events, because the generated types do not cover the stream.
+3. **English and Bangla without a library.** Two typed dictionaries: a missing Bangla text is a type error. The choice is kept in a cookie, so the server already renders the right language. This changes only the interface; answers follow the language of the question.
+4. **Widget visitors get document answers only.** A setting per widget key (`allow_shop_data`, off by default) turns shop data on for internal sites. Order status for a customer needs proof of who they are, which is not in Prompts 11–14 → backlog.
+5. **Answers are untrusted text.** Markdown without raw HTML, links only to `http(s)`, no images: a manipulated document must not be able to run scripts or send data away through an image address.
+6. **One backend process.** Locks, jobs, the scheduler and rate limits live in memory. Docker runs a single worker, and the README says so.
+
+## Prompt 11 — Chat UI and widget
+
+- **11.1 Backend for the chat page**
+  - `GET /conversations?limit=&before=`: the caller's own conversations, newest first; an empty list without a user id.
+  - `MessageOut.rating`: the caller's own vote.
+  - `GET /chunks/{id}`: the whole passage with document title, heading path and uri. If the passage has changed since, it answers 404 and the page falls back to the stored snippet.
+  - A stopped answer is saved with `error: "stopped"`. It teaches nothing and does not appear in the gap report.
+  - `scripts/export_openapi.py`, and a test that `backend/openapi.json` is current.
+  - Deleting a conversation is left out on purpose: learned answers use its messages to notice changed sources (10.4) → backlog.
+- **11.2 Frontend scaffold**
+  - `frontend/` with Next.js 16 (App Router), TypeScript 5.9 strict, Tailwind 4, shadcn/ui, TanStack Query 5, Zod 4, ESLint 9, Prettier, Vitest 5 and Testing Library. Exact versions in `package-lock.json`, `engines: node >=24`.
+  - Folders as in the prompt: `src/app`, `src/features/{chat,admin}`, `src/components/ui`, `src/lib`.
+  - Settings checked with Zod at startup. The Bangla font is bundled, not loaded from Google at runtime.
+  - `npm run check` = lint + format check + types + tests + build. Pre-commit hooks for the frontend.
+- **11.3 Connection to the API**
+  - The forwarding route from decision 1, for JSON, uploads and the answer stream; cancelling in the browser cancels the backend call.
+  - `src/lib/sse.ts`: reads the POST stream with `fetch` and `ReadableStream`. A stream that ends without `done` or `error` counts as broken off.
+  - Tests: events split at any byte (also inside a Bangla letter), several events in one piece, unknown events ignored, stop, errors as problem+json before the stream starts.
+- **11.4 Chat page**
+  - Messages, input (Enter sends, Shift+Enter makes a new line), streaming, stop, retry, error messages.
+  - `[1]`, `[1, 2]` and `[1][2]` become chips. A web page opens in a new tab; an upload shows its passage in a side panel.
+  - Collapsible "SQL used" block with the result table and a note when rows were cut.
+  - Thumbs up/down with an optional comment; the vote can be changed.
+- **11.5 Conversations, language and access**
+  - Sidebar with `/chat/[id]` links, a drawer on phones, loading skeletons, "new chat".
+  - Language switch. Keyboard use, labels, visible focus; a screen reader hears the finished answer, not every word.
+- **11.6 Widget**
+  - `/widget`: a small version of the same chat (shared components, not a copy). `public/embed.js`: plain JavaScript without dependencies that adds the bubble and an iframe.
+  - The visitor id is kept in the iframe's own storage, or only in memory where the browser blocks that.
+  - Messages between page and iframe check the sender. A demo page with foreign styles shows that neither side changes the other's look.
+  - Three to five browser tests with Playwright against the real app with a fake language model: ask, stop, vote, reopen, widget.
+
+## Prompt 13, part 1 — Login and security
+
+- **13.1 Users**
+  - `User` (tenant, e-mail, role `admin` or `user`, active), `users` and `refresh_tokens` tables (migration 0007), argon2 hashing behind a port.
+  - `scripts/create_admin.py` creates the tenant and its first admin. Production needs it, because only development creates the `demo` tenant by itself.
+- **13.2 Tokens and roles in the backend**
+  - `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me`. Access token 15 minutes, refresh token 14 days, replaced at every use and stored only as a hash. If an old one is used again, that whole login is ended.
+  - `api/deps.py`: tenant and user come from the token. `X-Tenant-ID` and `X-User-ID` are no longer read, also not for the logs.
+  - `/admin/*`, sources, documents and jobs need `admin`; chat, conversations and feedback need `user`.
+  - One test goes through **every** route and expects 401 without a token and 403 with the wrong role, except for a short list of public ones. A new endpoint can then not be left open by accident.
+  - A wrong password and an unknown e-mail look and take the same; repeated failures are slowed down.
+- **13.3 Login in the frontend**
+  - `/login`, logout, tokens in `httpOnly` cookies, one shared refresh when several calls find an expired token. `/chat` needs a login, `/admin` the admin role.
+  - Changing requests check their origin (CSRF).
+  - Conversations from before the login belong to random ids and do not appear afterwards.
+- **13.4 Widget keys**
+  - Table `widget_keys` (migration 0008): public key, allowed domains, `allow_shop_data`, active. Admin endpoints to create and disable them.
+  - `embed.js` sends the key; the backend gives the visitor a short-lived token for that tenant. The `/widget` page tells the browser which sites may embed it (`frame-ancestors`).
+  - Limit, to be stated in the README: this stops other **websites**. A script outside a browser can still use the public key; only rate limits slow it down.
+- **13.5 Hardening**
+  - Rate limits per user, visitor and tenant with slowapi, without its buffering middleware, which would hold back the stream. Login and chat get their own limits.
+  - Limit on the size of requests, security headers on both servers, CORS closed by default.
+  - Production refuses to start with a missing or short token secret, a missing LLM key, debug on, or CORS open to everyone; the API docs are off there.
+  - **Personal columns are enforced in SQL:** the validator replaces each table by a selection of its harmless columns, so `email` does not exist for the model's query, whatever it writes.
+  - Remove or use the two dead settings from finding 7.
+
+## Prompt 12 — Admin panel
+
+- **12.1 Backend for the panel**
+  - `GET /admin/conversations` (search text, route, answered, rating, period) and `GET /admin/conversations/{id}` with passages, SQL, timings and token use.
+  - `GET /admin/stats?days=`: votes, route mix, average and p95 time per step. New index on messages by tenant and time (migration 0009), measured with 100,000 messages as in 10.3.
+- **12.2 Frame and sources:** navigation, upload by drag and drop, add URL, job status that updates while a job runs, "Resync now", delete a source (the endpoint from the check before this phase).
+- **12.3 Knowledge review:** pending answers and SQL examples, approve, reject, edit. Sends `updated_at`; if the text changed meanwhile (409) it shows the new text instead of approving. `outdated` answers are marked, and a failing query shows the database's message.
+- **12.4 Schema:** tables and columns with editable descriptions.
+- **12.5 Insights:** gap report, votes, route mix, time per step (Recharts), and a table view for each chart.
+- **12.6 Conversations:** search and debug view. Widget keys are managed here too.
+
+Pages load their data on the server where possible; only interactive parts run in the browser.
+
+## Prompt 13, part 2 — Evaluation
+
+- **13.6 Questions:** `tests/eval/` with 60 questions in YAML: 30 RAG, 20 SQL, 10 Bangla.
+  - Fixed knowledge base in the repo and a shop database seeded with a fixed `--seed` and `--today`. Otherwise "last month" has another answer every day.
+  - SQL questions store a reference query; its **result** is compared, not the text of the query.
+  - A few questions have no answer in the documents, so "I don't know" can be right.
+- **13.7 `scripts/eval.py`:** correctness (LLM as judge with a strict rubric), retrieval hit rate, SQL accuracy, "I don't know" rate, p95 time. Results as JSON, and a comparison of two runs.
+  - Always on its own databases, never on `data/`.
+  - Groq's free tier limits quick bursts: the run paces itself, and an interrupted run continues where it stopped. Three questions are measured first, to estimate the whole run.
+  - Pytest marker `eval`, not part of the normal tests.
+  - Check the judge itself: a set of wrong answers must be marked wrong.
+
+## Prompt 14 — Packaging, CI, documentation
+
+- **14.1 Docker:** backend (several stages, not root, CPU PyTorch, volumes for `data` and the models) and frontend (standalone), `docker-compose.yml` with optional Ollama. Migrations run at the start, health checks for both.
+- **14.2 CI:** GitHub Actions on every push: lint, types and tests of both parts, the OpenAPI check; images are built on `main`. The tests run on Linux for the first time here, so expect a few Windows assumptions to surface.
+- **14.3 Documentation:** README with a Mermaid diagram, Windows steps, table of all settings (a test checks that it is complete), and how to load data, run the evaluation, switch to Ollama or pgvector. ADR 0003 (LLM providers), 0004 (learning with human approval), 0006 (login and the forwarding route).
+- **14.4 Final check:** clone into an empty folder, follow the README word for word, ask one document question and one shop question, in English and in Bangla.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| Next.js or a proxy holds the stream back until the end | Tested in 11.3 with the real production build, before any page is built on it |
+| Login (13.2) changes the identity in nearly every API test | One change in the shared test client; the tests of each route stay as they are |
+| Groq limits during evaluation and demos | Pacing and resume in 13.7; the Ollama fallback exists and can be turned on |
+| slowapi is little maintained | Used in one file only; `limits`, the library under it, can replace it |
+
+## Backlog (not in this phase)
+
+- Order status for identified customers.
+- Deleting conversations, and how long to keep them.
+- User management in the admin panel (until then a script).
+- Skip unchanged table cards in the daily schema check (7 s of CPU each time).
+
+## Verification of every sub-step
+
+- Backend: `.\tasks.ps1 check`. Frontend: `npm run check`.
+- New behaviour is broken on purpose, and tests must fail (as in Phase 2).
+- A live run on **copies** of the data, never on `data/` itself. From 11.4 on in a real browser: desktop and phone width, English and Bangla.
+- Update the checkboxes in `docs/IMPLEMENTATION_PLAN.md` and the notes here, then commit.
