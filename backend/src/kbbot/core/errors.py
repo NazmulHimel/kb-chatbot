@@ -96,3 +96,8 @@ class LLMOutputInvalid(DomainError):  # noqa: N818
     """The model kept returning output that does not match the requested schema."""
 
     code = "llm-invalid-output"
+
+
+# What an ``LLMPort`` call can raise. Steps that only improve an answer (rewriting, routing)
+# catch these and carry on with a default.
+LLM_ERRORS: tuple[type[DomainError], ...] = (LLMUnavailable, RateLimited, LLMOutputInvalid)

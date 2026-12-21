@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import structlog
 from pydantic import BaseModel, Field
 
-from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable
+from kbbot.core.errors import LLM_ERRORS
 from kbbot.core.logging import log_step
 from kbbot.domain.models import LLMMessage, Message, Role
 from kbbot.domain.ports import LLMPort
@@ -79,7 +79,7 @@ class RewriteQuestion:
                 result = await self._llm.complete_json(
                     messages, StandaloneQuestion, temperature=0.0
                 )
-        except (LLMOutputInvalid, LLMUnavailable) as exc:
+        except LLM_ERRORS as exc:
             log.warning("chat.rewrite_failed", error=type(exc).__name__)
             return RewrittenQuestion(question=original, original=original)
 

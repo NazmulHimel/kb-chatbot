@@ -4,7 +4,7 @@ from collections.abc import Sequence
 import pytest
 
 from kbbot.application.chat.rewrite import MAX_HISTORY_CHARS, RewriteQuestion
-from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable
+from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable, RateLimited
 from kbbot.domain.models import LLMMessage, Message, Role
 from kbbot.domain.ports import StructuredT
 from tests.fakes import FakeLLM
@@ -105,7 +105,9 @@ async def test_bangla_follow_up() -> None:
     assert result.original == "ওটা কবে পৌঁছাবে?"
 
 
-@pytest.mark.parametrize("error", [LLMOutputInvalid("bad"), LLMUnavailable("down")])
+@pytest.mark.parametrize(
+    "error", [LLMOutputInvalid("bad"), LLMUnavailable("down"), RateLimited("429")]
+)
 async def test_model_failures_fall_back_to_the_original(error: Exception) -> None:
     llm = FailingLLM(error)
     result = await RewriteQuestion(llm=llm).execute("When will it arrive?", HISTORY)
