@@ -1,0 +1,184 @@
+"""Use case: a thumbs up or down on an answer, and what the bot learns from it.
+
+A thumbs-up creates a **pending** verified answer or SQL example (see
+:mod:`kbbot.application.learning.lessons`). It is approved, and only then used for other
+answers, by an admin or once enough different users agree:
+
+* Votes are counted per question, over all conversations. Each user counts once, with their
+  latest vote; votes without a user id are stored but never counted.
+* Votes against count too: up-votes minus down-votes must reach ``auto_approve_threshold``
+  (0 turns automatic approval off).
+* While an item is pending it follows the newest up-voted answer, so an answer from before a
+  policy change is not the one that gets approved. Approved and rejected items are an admin's
+  decision: votes only update their count.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import replace
+
+import structlog
+
+from kbbot.application.chat.conversations import find_conversation
+from kbbot.application.learning.lessons import Lesson, lesson_from, question_key, sql_key
+from kbbot.application.learning.library import KnowledgeLibrary, LearnedItem
+from kbbot.core.concurrency import KeyedLock
+from kbbot.core.errors import NotFound
+from kbbot.domain.models import (
+    Feedback,
+    KnowledgeKind,
+    Message,
+    Rating,
+    ReviewStatus,
+    Role,
+    SQLExample,
+    VerifiedAnswer,
+    utcnow,
+)
+from kbbot.domain.ports import ConversationRepository, FeedbackRepository
+
+log = structlog.get_logger(__name__)
+
+
+class RecordFeedback:
+    """Store a rating and learn from it."""
+
+    def __init__(
+        self,
+        *,
+        conversations: ConversationRepository,
+        feedback: FeedbackRepository,
+        library: KnowledgeLibrary,
+        auto_approve_threshold: int = 3,
+        locks: KeyedLock | None = None,
+    ) -> None:
+        if auto_approve_threshold < 0:
+            raise ValueError("auto_approve_threshold must be >= 0")
+        self._conversations = conversations
+        self._feedback = feedback
+        self._library = library
+        self._threshold = auto_approve_threshold
+        self._locks = KeyedLock() if locks is None else locks
+
+    async def execute(
+        self,
+        tenant_id: str,
+        message_id: str,
+        rating: Rating,
+        *,
+        user_id: str | None = None,
+        comment: str | None = None,
+    ) -> Feedback:
+        """Replaces the user's earlier rating of the message. :class:`NotFound` if the message
+        is not an answer in a conversation this user can see."""
+        message = await self._answer(tenant_id, message_id, user_id)
+        lesson = lesson_from(message)
+        feedback = Feedback(
+            tenant_id=tenant_id,
+            message_id=message.id,
+            rating=rating,
+            comment=(comment or "").strip() or None,
+            user_id=user_id,
+            knowledge_id=lesson.id if lesson else None,
+        )
+        await self._feedback.save(feedback)
+        log.info("feedback.saved", message_id=message.id, rating=str(rating))
+        if lesson is not None:
+            try:
+                async with self._locks(lesson.id):
+                    await self._learn(lesson, rating)
+            except Exception as exc:  # the rating is saved; the next vote learns again
+                log.error("learning.failed", item_id=lesson.id, exc_info=exc)
+        return feedback
+
+    async def _answer(self, tenant_id: str, message_id: str, user_id: str | None) -> Message:
+        message = await self._conversations.get_message(tenant_id, message_id)
+        missing = NotFound(f"Answer {message_id!r} not found")
+        if message is None or message.role is not Role.ASSISTANT:
+            raise missing
+        try:
+            await find_conversation(
+                self._conversations, tenant_id, message.conversation_id, user_id
+            )
+        except NotFound:
+            raise missing from None  # without the id of somebody else's conversation
+        return message
+
+    async def _learn(self, lesson: Lesson, rating: Rating) -> None:
+        votes = await self._feedback.list_for_knowledge(lesson.tenant_id, lesson.id)
+        ups, downs = count_votes(votes)
+        stored = await self._library.get(lesson.tenant_id, lesson.kind, lesson.id)
+        if stored is None:
+            if rating is Rating.DOWN or await self._already_known(lesson):
+                return
+            item = _new_item(lesson, ups)
+        elif stored.status is ReviewStatus.PENDING and rating is Rating.UP:
+            item = _follow(stored, lesson, ups)
+        else:
+            item = replace(stored, approvals=ups)
+        if item != stored:
+            await self._library.save(item)
+        if (
+            item.status is ReviewStatus.PENDING
+            and rating is Rating.UP
+            and 0 < self._threshold <= ups - downs
+        ):
+            await self._library.approve(item)
+
+    async def _already_known(self, lesson: Lesson) -> bool:
+        """A hand-written example with the same question and query: no second copy."""
+        if lesson.kind is not KnowledgeKind.SQL_EXAMPLE:
+            return False
+        wanted = (question_key(lesson.question), sql_key(lesson.text))
+        examples = await self._library.sql_examples(lesson.tenant_id)
+        return any((question_key(e.question), sql_key(e.sql)) == wanted for e in examples)
+
+
+def count_votes(votes: Sequence[Feedback]) -> tuple[int, int]:
+    """Users for and against, by each user's latest vote (``votes`` is oldest first)."""
+    latest = {v.user_id: v.rating for v in votes if v.user_id is not None}
+    ups = sum(rating is Rating.UP for rating in latest.values())
+    return ups, len(latest) - ups
+
+
+def _new_item(lesson: Lesson, approvals: int) -> LearnedItem:
+    if lesson.kind is KnowledgeKind.VERIFIED_ANSWER:
+        return VerifiedAnswer(
+            id=lesson.id,
+            tenant_id=lesson.tenant_id,
+            question=lesson.question,
+            answer=lesson.text,
+            source_message_id=lesson.message_id,
+            approvals=approvals,
+        )
+    return SQLExample(
+        id=lesson.id,
+        tenant_id=lesson.tenant_id,
+        question=lesson.question,
+        sql=lesson.text,
+        source_message_id=lesson.message_id,
+        approvals=approvals,
+    )
+
+
+def _follow(item: LearnedItem, lesson: Lesson, approvals: int) -> LearnedItem:
+    """The pending ``item`` with the text of the answer that was just up-voted."""
+    now = utcnow()
+    if isinstance(item, VerifiedAnswer):
+        return replace(
+            item,
+            question=lesson.question,
+            answer=lesson.text,
+            source_message_id=lesson.message_id,
+            approvals=approvals,
+            updated_at=now,
+        )
+    return replace(
+        item,
+        question=lesson.question,
+        sql=lesson.text,
+        source_message_id=lesson.message_id,
+        approvals=approvals,
+        updated_at=now,
+    )

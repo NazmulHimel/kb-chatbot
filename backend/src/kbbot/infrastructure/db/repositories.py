@@ -19,7 +19,6 @@ from kbbot.domain.models import (
     IngestionJob,
     JobStatus,
     Message,
-    Rating,
     ReviewStatus,
     SchemaAnnotation,
     Source,
@@ -279,8 +278,16 @@ class SqlFeedbackRepository:
     def __init__(self, sessions: SessionFactory) -> None:
         self._sessions = sessions
 
-    async def add(self, feedback: Feedback) -> None:
+    async def save(self, feedback: Feedback) -> None:
         async with self._sessions.begin() as session:
+            # One transaction that starts with a write, so two clicks cannot both insert.
+            await session.execute(
+                delete(FeedbackRow).where(
+                    FeedbackRow.tenant_id == feedback.tenant_id,
+                    FeedbackRow.message_id == feedback.message_id,
+                    FeedbackRow.user_id.is_not_distinct_from(feedback.user_id),
+                )
+            )
             session.add(mappers.feedback_to_row(feedback))
 
     async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
@@ -292,16 +299,14 @@ class SqlFeedbackRepository:
             )
             return [mappers.feedback_from_row(r) for r in rows]
 
-    async def count_distinct_users(self, tenant_id: str, message_id: str, rating: Rating) -> int:
+    async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
         async with self._sessions() as session:
-            count = await session.scalar(
-                select(func.count(func.distinct(FeedbackRow.user_id))).where(
-                    FeedbackRow.tenant_id == tenant_id,
-                    FeedbackRow.message_id == message_id,
-                    FeedbackRow.rating == rating.value,
-                )
+            rows = await session.scalars(
+                select(FeedbackRow)
+                .where(FeedbackRow.tenant_id == tenant_id, FeedbackRow.knowledge_id == knowledge_id)
+                .order_by(FeedbackRow.created_at, FeedbackRow.id)
             )
-            return int(count or 0)
+            return [mappers.feedback_from_row(r) for r in rows]
 
 
 class SqlKnowledgeRepository:

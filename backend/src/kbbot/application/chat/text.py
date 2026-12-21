@@ -15,10 +15,19 @@ _TYPOGRAPHY = str.maketrans(
     {"\u2010": "-", "\u2011": "-", "\u00a0": " ", "\u202f": " ", "【": "[", "】": "]"}
 )
 
+# [1], [1, 2]; gpt-oss writes 【1】 or 【1†source】, whose brackets ``plain`` replaces.
+CITATION = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)(?:†[^\]]*)?\]")
+_CITATION_AND_SPACE = re.compile(rf"[ \t]*{CITATION.pattern}")
+
 
 def plain(text: str) -> str:
     """``text`` with plain hyphens, spaces and brackets. Safe on parts of a stream."""
     return text.translate(_TYPOGRAPHY)
+
+
+def strip_citations(text: str) -> str:
+    """``text`` without its ``[1]`` marks, which only mean something next to its sources."""
+    return _CITATION_AND_SPACE.sub("", text).strip()
 
 
 def fold(text: str) -> str:

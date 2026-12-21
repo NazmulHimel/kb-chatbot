@@ -186,6 +186,7 @@ def feedback_to_row(feedback: Feedback) -> FeedbackRow:
         rating=feedback.rating.value,
         comment=feedback.comment,
         user_id=feedback.user_id,
+        knowledge_id=feedback.knowledge_id,
         created_at=feedback.created_at,
     )
 
@@ -198,6 +199,7 @@ def feedback_from_row(row: FeedbackRow) -> Feedback:
         rating=Rating(row.rating),
         comment=row.comment,
         user_id=row.user_id,
+        knowledge_id=row.knowledge_id,
         created_at=row.created_at,
     )
 

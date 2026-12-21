@@ -19,13 +19,18 @@ class Rating(StrEnum):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Feedback:
-    """A user's rating of an assistant message."""
+    """A user's rating of an assistant message.
+
+    ``knowledge_id`` is the learned item (:class:`VerifiedAnswer` or :class:`SQLExample`) the
+    vote counts for. The item may not exist yet; None if the answer teaches nothing.
+    """
 
     tenant_id: str
     message_id: str
     rating: Rating
     comment: str | None = None
     user_id: str | None = None
+    knowledge_id: str | None = None
     id: str = field(default_factory=new_id)
     created_at: datetime = field(default_factory=utcnow)
 

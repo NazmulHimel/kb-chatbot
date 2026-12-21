@@ -144,9 +144,14 @@ async def test_conversation_and_feedback_repositories() -> None:
 
     feedback = InMemoryFeedbackRepository()
     for user in ("u1", "u1", "u2"):
-        await feedback.add(Feedback(tenant_id="t", message_id="m", rating=Rating.UP, user_id=user))
-    assert await feedback.count_distinct_users("t", "m", Rating.UP) == 2
-    assert await feedback.count_distinct_users("t", "m", Rating.DOWN) == 0
+        await feedback.save(
+            Feedback(
+                tenant_id="t", message_id="m", rating=Rating.UP, user_id=user, knowledge_id="k"
+            )
+        )
+    assert [f.user_id for f in await feedback.list_for_message("t", "m")] == ["u1", "u2"]
+    assert len(await feedback.list_for_knowledge("t", "k")) == 2
+    assert await feedback.list_for_knowledge("t", "other") == []
 
 
 async def test_knowledge_repository_filters_by_status() -> None:

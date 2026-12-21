@@ -338,6 +338,24 @@ Decisions the user made:
 - 10.1 `application/learning/record_feedback.py` + `POST /messages/{id}/feedback`:
   - A thumbs-up on a rag/hybrid answer upserts a pending `VerifiedAnswer` (question = standalone_question); on an sql answer it upserts a pending `SQLExample`.
   - When distinct up-voters reach `learning.auto_approve_threshold`, the item is approved and indexed.
+
+  ✅ *Done, with these changes and additions:*
+  - **API:** `RecordFeedback.execute(tenant_id, message_id, rating, user_id=None, comment=None)`, available as `container.record_feedback`; `POST /api/v1/messages/{id}/feedback` with `{rating, comment?}`. Rating again replaces the user's earlier rating. Only answers in a conversation the user can see (otherwise 404).
+  - **Votes are counted per question, not per message.** A message is only seen by the one user whose conversation it is in, so three voters on one message could never happen. The learned item's id is derived from tenant, kind and question (case, spacing and punctuation at the ends ignored; for SQL also the query), and `feedback.knowledge_id` (migration `0004`) links every vote to it.
+  - **Counting:** each user once, with their latest vote; votes without `X-User-ID` are stored but not counted. Up-votes minus down-votes must reach the threshold; 0 turns automatic approval off.
+  - **Hybrid answers teach their SQL, not their text** (the plan said a verified answer): "your order is delivered" is only true for a moment. An `sql` question that was answered from the documents teaches the text.
+  - **Teach nothing:** small talk, refusals, "I don't know", broken-off answers, answers without citations or already built on a verified answer, and questions with an e-mail, phone or card number (they would be shown to other customers).
+  - **Citation marks are removed** from the stored answer: `[2]` would point to a wrong source in a later prompt.
+  - **A pending item follows the newest up-voted answer**, so three old and new votes cannot approve the text from before a policy change. Votes never change the text or status of an approved or rejected item.
+  - **A failure while learning** (e.g. no embedding model) is logged and does not lose the vote; the next up-vote tries again. The vector is written before the row (ADR 0005).
+  - **`KnowledgeLibrary`** (`application/learning/library.py`) gets, saves and approves both kinds of item; 10.2 builds on it. Reviews must hold `container.knowledge_locks` for the item's id, as votes do.
+  - **Tried live** (Groq, bge-m3): three users asked the same question in slightly different spelling and voted; the fourth asked it in other words and got the verified answer.
+  - **Tests:** 34 for the use case and its rules, 3 through the real app, 1 for the migration with existing data. Twelve behaviours were each broken on purpose, and tests failed every time.
+  - **Open for later:**
+    - 10.2: an admin's edit of a *pending* item must not be overwritten by the next up-vote.
+    - 10.4: a verified answer outlives the document it came from. When a document changes, the answers based on it (`source_message_id` → `chunk_ids`) should go back to review.
+    - Prompt 11: `GET /conversations/{id}` does not return the user's own rating yet.
+    - Prompt 13: until then `X-User-ID` is not verified, so one person can vote as several. On a public server set the threshold to 0 first.
 - 10.2 `application/learning/review.py`:
   - Approve, reject and edit.
   - Only approval embeds (`kind=verified_answer` / `sql_example`).

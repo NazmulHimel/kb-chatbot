@@ -12,7 +12,6 @@ from kbbot.domain.models import (
     Feedback,
     IngestionJob,
     Message,
-    Rating,
     ReviewStatus,
     SchemaAnnotation,
     Source,
@@ -143,16 +142,19 @@ class ConversationRepository(Protocol):
 class FeedbackRepository(Protocol):
     """User feedback on assistant messages."""
 
-    async def add(self, feedback: Feedback) -> None:
-        """Store feedback."""
+    async def save(self, feedback: Feedback) -> None:
+        """Store feedback in place of the user's earlier feedback on the same message.
+
+        Feedback without a user id counts as one (anonymous) user per message.
+        """
         ...
 
     async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
         """All feedback on a message."""
         ...
 
-    async def count_distinct_users(self, tenant_id: str, message_id: str, rating: Rating) -> int:
-        """How many different users gave ``rating`` to a message."""
+    async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
+        """All feedback that counts for a learned item, oldest first."""
         ...
 
 

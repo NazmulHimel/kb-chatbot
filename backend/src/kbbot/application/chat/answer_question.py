@@ -23,7 +23,6 @@ can still answer with an HTTP status. Later ones become an ``Error`` event.
 from __future__ import annotations
 
 import asyncio
-import re
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Sequence
 from contextlib import contextmanager
@@ -45,7 +44,7 @@ from kbbot.application.chat.events import (
 from kbbot.application.chat.guardrails import GuardrailResult, Guardrails
 from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.chat.router import RouteQuestion
-from kbbot.application.chat.text import plain
+from kbbot.application.chat.text import CITATION, plain
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.generate_sql import GenerateSQL, SQLAnswer
 from kbbot.core.errors import (
@@ -114,8 +113,6 @@ _NO_SHOP_DATA = (
 # These messages name the provider or say how to fix the server.
 _BUSY_ERRORS = (*LLM_ERRORS, ServiceUnavailable)
 _MARKUP = " \t\r\n*_`\"'"  # models sometimes write **NO_ANSWER** or `NO_ANSWER`
-# [1], [1, 2]; gpt-oss writes 【1】 or 【1†source】, whose brackets ``plain`` has replaced.
-_CITED = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)(?:†[^\]]*)?\]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -374,7 +371,7 @@ class AnswerQuestion:
         if not turn.answered:
             yield Token(DONT_KNOW[turn.language])
             return
-        cited = {int(n) for m in _CITED.finditer(turn.text) for n in m[1].split(",")}
+        cited = {int(n) for m in CITATION.finditer(turn.text) for n in m[1].split(",")}
         turn.citations = tuple(s.citation for s in sources if s.index in cited)
         if turn.citations:
             yield Citations(turn.citations)

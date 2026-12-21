@@ -240,14 +240,34 @@ async def test_conversations_messages_and_feedback(sessions: Sessions) -> None:
     target = messages[1].id
     for user, rating in [
         ("u1", Rating.UP),
-        ("u1", Rating.UP),
         ("u2", Rating.UP),
-        ("u3", Rating.DOWN),
+        (None, Rating.UP),
+        ("u1", Rating.DOWN),  # a user's (or the anonymous) new rating replaces the old one
+        (None, Rating.DOWN),
     ]:
-        await feedback.add(Feedback(tenant_id="t1", message_id=target, rating=rating, user_id=user))
-    assert len(await feedback.list_for_message("t1", target)) == 4
-    assert await feedback.count_distinct_users("t1", target, Rating.UP) == 2
-    assert await feedback.count_distinct_users("t2", target, Rating.UP) == 0
+        await feedback.save(
+            Feedback(
+                tenant_id="t1", message_id=target, rating=rating, user_id=user, knowledge_id="k1"
+            )
+        )
+    other = Feedback(
+        tenant_id="t1",
+        message_id=messages[3].id,
+        rating=Rating.UP,
+        user_id="u1",
+        comment="ভালো",
+        knowledge_id="k1",
+    )
+    await feedback.save(other)
+    stored = await feedback.list_for_message("t1", target)
+    expected = {("u2", Rating.UP), ("u1", Rating.DOWN), (None, Rating.DOWN)}
+    assert {(f.user_id, f.rating) for f in stored} == expected
+    assert len(stored) == 3
+    votes = await feedback.list_for_knowledge("t1", "k1")
+    assert [f.user_id for f in votes] == ["u2", "u1", None, "u1"]  # oldest first
+    assert votes[-1] == other
+    assert await feedback.list_for_knowledge("t2", "k1") == []
+    assert await feedback.list_for_knowledge("t1", "k2") == []
 
 
 async def test_knowledge(sessions: Sessions) -> None:

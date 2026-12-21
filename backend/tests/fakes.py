@@ -24,7 +24,6 @@ from kbbot.domain.models import (
     LLMResult,
     Message,
     ParsedDocument,
-    Rating,
     RetrievedChunk,
     ReviewStatus,
     SchemaAnnotation,
@@ -436,20 +435,18 @@ class InMemoryFeedbackRepository:
     def __init__(self) -> None:
         self.items: list[Feedback] = []
 
-    async def add(self, feedback: Feedback) -> None:
+    async def save(self, feedback: Feedback) -> None:
+        key = (feedback.tenant_id, feedback.message_id, feedback.user_id)
+        self.items = [f for f in self.items if (f.tenant_id, f.message_id, f.user_id) != key]
         self.items.append(feedback)
 
     async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
         return [f for f in self.items if f.tenant_id == tenant_id and f.message_id == message_id]
 
-    async def count_distinct_users(self, tenant_id: str, message_id: str, rating: Rating) -> int:
-        return len(
-            {
-                f.user_id
-                for f in await self.list_for_message(tenant_id, message_id)
-                if f.rating is rating and f.user_id is not None
-            }
-        )
+    async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
+        return [
+            f for f in self.items if f.tenant_id == tenant_id and f.knowledge_id == knowledge_id
+        ]
 
 
 class InMemorySchemaAnnotationRepository:

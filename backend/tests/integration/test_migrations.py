@@ -1,12 +1,13 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import MetaData, create_engine, inspect, select
 
 from kbbot.infrastructure.db.models import Base
-from tests.helpers import alembic_config
+from tests.helpers import alembic_config, migrate
 
 TABLES = {
     "tenants",
@@ -44,3 +45,31 @@ def test_downgrade_removes_tables(db_path: Path) -> None:
     with engine.connect() as conn:
         assert not TABLES & set(inspect(conn).get_table_names())
     engine.dispose()
+
+
+def test_feedback_survives_the_knowledge_id_migration(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    migrate(f"sqlite+aiosqlite:///{path.as_posix()}", "0003")
+    engine = create_engine(f"sqlite:///{path.as_posix()}")
+    old = MetaData()
+    old.reflect(engine)
+    assert "knowledge_id" not in old.tables["feedback"].columns
+    now = datetime(2026, 12, 21, tzinfo=UTC)
+    common = {"tenant_id": "t", "created_at": now, "updated_at": now}
+    message = {"conversation_id": "c", "role": "assistant", "content": "x"}
+    with engine.begin() as conn:
+        for table, row in (
+            ("tenants", {"id": "t", "name": "T"}),
+            ("conversations", {"id": "c"}),
+            ("messages", {"id": "m", "citations": [], "metadata": {}, **message}),
+            ("feedback", {"id": "f", "message_id": "m", "rating": "up"}),
+        ):
+            columns = old.tables[table].columns.keys()
+            values = {k: v for k, v in (common | row).items() if k in columns}
+            conn.execute(old.tables[table].insert().values(values))
+    migrate(f"sqlite+aiosqlite:///{path.as_posix()}")
+    with engine.connect() as conn:
+        feedback = Base.metadata.tables["feedback"].columns
+        rows = conn.execute(select(feedback.id, feedback.rating, feedback.knowledge_id)).all()
+    engine.dispose()
+    assert [tuple(r) for r in rows] == [("f", "up", None)]

@@ -19,6 +19,8 @@ from kbbot.application.ingestion.faq import ImportFaqDocuments
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
+from kbbot.application.learning.library import KnowledgeLibrary
+from kbbot.application.learning.record_feedback import RecordFeedback
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.examples import ImportSqlExamples
 from kbbot.application.sql.generate_sql import GenerateSQL
@@ -115,6 +117,8 @@ class Container:
     document_locks: KeyedLock = field(default_factory=KeyedLock)
     # Schema indexing and annotation saves of one tenant run one at a time.
     schema_locks: KeyedLock = field(default_factory=KeyedLock)
+    # Votes and reviews of one learned item run one at a time.
+    knowledge_locks: KeyedLock = field(default_factory=KeyedLock)
 
     async def app_db_ok(self) -> bool:
         """Health probe for the application database."""
@@ -161,6 +165,24 @@ class Container:
             conversations=self.conversations,
             history_messages=chat.history_messages,
             max_answer_tokens=chat.max_answer_tokens,
+        )
+
+    @property
+    def knowledge_library(self) -> KnowledgeLibrary:
+        """Verified answers and SQL examples; approving one puts it into the index."""
+        return KnowledgeLibrary(
+            knowledge=self.knowledge, embedder=self.embedder, vectors=self.vector_store
+        )
+
+    @property
+    def record_feedback(self) -> RecordFeedback:
+        """Store a thumbs up or down and learn from it."""
+        return RecordFeedback(
+            conversations=self.conversations,
+            feedback=self.feedback,
+            library=self.knowledge_library,
+            auto_approve_threshold=self.settings.learning.auto_approve_threshold,
+            locks=self.knowledge_locks,
         )
 
     @property

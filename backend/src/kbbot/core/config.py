@@ -166,7 +166,8 @@ class ChatSettings(BaseModel):
 class LearningSettings(BaseModel):
     """Self-updating knowledge base."""
 
-    auto_approve_threshold: int = Field(default=3, gt=0)
+    # Up-votes minus down-votes of different users for one question; 0 = only admins approve.
+    auto_approve_threshold: int = Field(default=3, ge=0)
     gap_window_days: int = Field(default=7, gt=0)
     gap_similarity: float = Field(default=0.8, ge=0, le=1)
 

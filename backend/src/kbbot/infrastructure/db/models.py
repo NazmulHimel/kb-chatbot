@@ -123,7 +123,10 @@ class MessageRow(TimestampMixin, Base):
 
 class FeedbackRow(TimestampMixin, Base):
     __tablename__ = "feedback"
-    __table_args__ = (Index("ix_feedback_tenant_message", "tenant_id", "message_id"),)
+    __table_args__ = (
+        Index("ix_feedback_tenant_message", "tenant_id", "message_id"),
+        Index("ix_feedback_tenant_knowledge", "tenant_id", "knowledge_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(36))
@@ -131,6 +134,7 @@ class FeedbackRow(TimestampMixin, Base):
     rating: Mapped[str] = mapped_column(String(10))
     comment: Mapped[str | None] = mapped_column(Text)
     user_id: Mapped[str | None] = mapped_column(String(100))
+    knowledge_id: Mapped[str | None] = mapped_column(String(36))
 
 
 class VerifiedAnswerRow(TimestampMixin, Base):
