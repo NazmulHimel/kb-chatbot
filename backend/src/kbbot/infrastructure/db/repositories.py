@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TypeAlias
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kbbot.domain.models import (
@@ -269,6 +269,30 @@ class SqlConversationRepository:
             )
             return mappers.conversation_from_row(row) if row else None
 
+    async def list_conversations(
+        self,
+        tenant_id: str,
+        user_id: str,
+        *,
+        limit: int,
+        before: tuple[datetime, str] | None = None,
+    ) -> list[Conversation]:
+        query = select(ConversationRow).where(
+            ConversationRow.tenant_id == tenant_id, ConversationRow.user_id == user_id
+        )
+        if before is not None:
+            used_at, last_id = before
+            query = query.where(
+                or_(
+                    ConversationRow.updated_at < used_at,
+                    and_(ConversationRow.updated_at == used_at, ConversationRow.id < last_id),
+                )
+            )
+        query = query.order_by(ConversationRow.updated_at.desc(), ConversationRow.id.desc())
+        async with self._sessions() as session:
+            rows = await session.scalars(query.limit(limit))
+            return [mappers.conversation_from_row(r) for r in rows]
+
     async def add_message(self, message: Message) -> None:
         async with self._sessions.begin() as session:
             session.add(mappers.message_to_row(message))
@@ -351,6 +375,21 @@ class SqlFeedbackRepository:
                 .order_by(FeedbackRow.id)
             )
             return [mappers.feedback_from_row(r) for r in rows]
+
+    async def ratings_by(
+        self, tenant_id: str, user_id: str | None, message_ids: Sequence[str]
+    ) -> dict[str, Rating]:
+        if not message_ids:
+            return {}
+        async with self._sessions() as session:
+            rows = await session.execute(
+                select(FeedbackRow.message_id, FeedbackRow.rating).where(
+                    FeedbackRow.tenant_id == tenant_id,
+                    FeedbackRow.message_id.in_(list(message_ids)),
+                    FeedbackRow.user_id.is_not_distinct_from(user_id),
+                )
+            )
+            return {message_id: Rating(rating) for message_id, rating in rows}
 
     async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
         async with self._sessions() as session:

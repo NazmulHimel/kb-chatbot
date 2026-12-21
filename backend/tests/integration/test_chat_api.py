@@ -17,7 +17,7 @@ from kbbot.application.chat.answer_question import BUSY
 from kbbot.core.config import Settings
 from kbbot.core.container import Container
 from kbbot.core.errors import RateLimited
-from kbbot.domain.models import Language, LLMMessage, Tenant, UsageCollector
+from kbbot.domain.models import Language, LLMMessage, Message, Tenant, UsageCollector
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM
@@ -264,3 +264,86 @@ async def test_an_open_stream_blocks_nobody_and_stops_with_its_client(
             disconnect.set()
             await stream
             await llm.closed.wait()
+
+        async with asyncio.timeout(5):  # what the user saw is saved in spite of the cancelling
+            stored: list[Message] = []
+            while len(stored) < 2:
+                await asyncio.sleep(0.01)
+                stored = await container.conversations.list_messages("demo", conversation_id)
+        assert (stored[-1].content, stored[-1].metadata["error"]) == ("Hello", "stopped")
+
+
+def test_the_list_holds_only_the_callers_conversations(client: TestClient) -> None:
+    def listed(user: str = "u1", tenant: str = "demo", **params: Any) -> dict[str, Any]:
+        headers = {"X-User-ID": user, "X-Tenant-ID": tenant}
+        response = client.get("/api/v1/conversations", params=params, headers=headers)
+        assert response.status_code == 200, response.text
+        body: dict[str, Any] = response.json()
+        return body
+
+    chat = json.dumps({"route": "chitchat", "reason": "greeting"})
+    ids = [
+        ask(client, f"Hi {n}", chat, "Hello", user="u1")[0][1]["conversation_id"] for n in range(3)
+    ]
+    ask(client, "Hi", "Hello", user="u2")
+    ask(client, "Hi", "Hello")  # anonymous
+
+    everything = listed()
+    assert [c["title"] for c in everything["items"]] == ["Hi 2", "Hi 1", "Hi 0"]
+    assert everything["next"] is None
+    assert listed(user="") == listed(tenant="acme") == {"items": [], "next": None}
+
+    rewritten = json.dumps({"question": "Hi"})
+    ask(client, "Hi again", rewritten, "Hello", user="u1", conversation_id=ids[0])
+    first = listed(limit=2)
+    assert [c["id"] for c in first["items"]] == [ids[0], ids[2]]  # the last used one is on top
+    second = listed(limit=2, before=first["next"])
+    assert [c["id"] for c in second["items"]] == [ids[1]]
+    assert second["next"] is None
+
+
+@pytest.mark.parametrize("before", ["x", "_", "12", "9" * 40 + "_id", "nan_id"])
+def test_a_made_up_cursor_does_no_harm(client: TestClient, before: str) -> None:
+    response = client.get(
+        "/api/v1/conversations", params={"before": before}, headers={"X-User-ID": "u1"}
+    )
+    assert response.status_code in (200, 422)
+
+
+def test_a_conversation_shows_the_callers_own_rating(client: TestClient) -> None:
+    meta = ask(client, "Hi", "Hello")[0][1]  # anonymous: several users can open it
+    path = f"/api/v1/messages/{meta['message_id']}/feedback"
+
+    def rating(user: str) -> Any:
+        url = f"/api/v1/conversations/{meta['conversation_id']}"
+        question, answer = client.get(url, headers={"X-User-ID": user}).json()["messages"]
+        assert question["rating"] is None
+        return answer["rating"]
+
+    client.post(path, json={"rating": "up"}, headers={"X-User-ID": "u1"})
+    client.post(path, json={"rating": "down"}, headers={"X-User-ID": "u2"})
+    assert (rating("u1"), rating("u2"), rating("u3"), rating("")) == ("up", "down", None, None)
+    client.post(path, json={"rating": "down"}, headers={"X-User-ID": "u1"})
+    client.post(path, json={"rating": "up"})
+    assert (rating("u1"), rating("")) == ("down", "up")
+
+
+def test_the_whole_passage_behind_a_citation(client: TestClient) -> None:
+    long = "Items can be returned within 7 days. " * 20
+    faq = f"# Returns\n\n## Window\n\n{long}\n\n- unused\n- in the box".encode()
+    client.post("/api/v1/sources/upload", files={"file": ("returns.md", faq)})
+    container = container_of(client)
+    client.portal.call(container.job_queue.join)  # type: ignore[union-attr]
+    route = json.dumps({"route": "rag", "reason": "policy"})
+    events = ask(client, "Can items be returned?", route, "Within 7 days [1].")
+    [citation] = events[-2][1]["items"]
+
+    url = f"/api/v1/chunks/{citation['chunk_id']}"
+    passage = client.get(url).json()
+    assert (passage["title"], passage["heading_path"]) == ("Returns", ["Window"])
+    assert passage["uri"] == "upload://returns.md"
+    assert passage["text"].startswith("Items can be returned")  # the headings are separate
+    assert passage["text"].endswith("- in the box")
+    assert len(passage["text"]) > len(citation["snippet"])
+    assert client.get(url, headers={"X-Tenant-ID": "acme"}).status_code == 404
+    assert client.get("/api/v1/chunks/unknown").status_code == 404

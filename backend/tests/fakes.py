@@ -435,6 +435,22 @@ class InMemoryConversationRepository:
         conversation = self.conversations.get(conversation_id)
         return conversation if conversation and conversation.tenant_id == tenant_id else None
 
+    async def list_conversations(
+        self,
+        tenant_id: str,
+        user_id: str,
+        *,
+        limit: int,
+        before: tuple[datetime, str] | None = None,
+    ) -> list[Conversation]:
+        found = [
+            c
+            for c in self.conversations.values()
+            if (c.tenant_id, c.user_id) == (tenant_id, user_id)
+            and (before is None or (c.updated_at, c.id) < before)
+        ]
+        return sorted(found, key=lambda c: (c.updated_at, c.id), reverse=True)[:limit]
+
     async def add_message(self, message: Message) -> None:
         self.messages.append(message)
 
@@ -480,6 +496,15 @@ class InMemoryFeedbackRepository:
 
     async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
         return [f for f in self.items if f.tenant_id == tenant_id and f.message_id == message_id]
+
+    async def ratings_by(
+        self, tenant_id: str, user_id: str | None, message_ids: Sequence[str]
+    ) -> dict[str, Rating]:
+        return {
+            f.message_id: f.rating
+            for f in self.items
+            if (f.tenant_id, f.user_id) == (tenant_id, user_id) and f.message_id in message_ids
+        }
 
     async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
         return [

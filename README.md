@@ -22,6 +22,9 @@ Copy-Item ..\.env.example ..\.env   # then fill in KBBOT_LLM__API_KEY (Groq)
 .\tasks.ps1 run                     # http://127.0.0.1:8000/api/v1/health
 ```
 
+If Windows refuses `tasks.ps1` because it is not signed, run the commands inside it directly, for
+example `.\.venv\Scripts\python.exe -m alembic upgrade head` instead of `.\tasks.ps1 migrate`.
+
 Local models (bge-m3 embeddings, bge reranker, docling PDF/DOCX parsing) need PyTorch and are
 an optional extra, so the first install stays small. Models download to `data/hf-cache`
 (`HF_HOME`) on first use. Without docling, PDF and DOCX are parsed with pypdf and python-docx:

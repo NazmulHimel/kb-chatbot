@@ -3,6 +3,7 @@ import json
 from collections.abc import AsyncIterator, Sequence
 from typing import Any, cast
 
+import anyio
 import pytest
 
 from kbbot.application.chat.answer_question import (
@@ -10,6 +11,7 @@ from kbbot.application.chat.answer_question import (
     DONT_KNOW,
     FAILED,
     PROMPT_ROWS,
+    STOPPED,
     AnswerQuestion,
 )
 from kbbot.application.chat.events import (
@@ -24,6 +26,7 @@ from kbbot.application.chat.events import (
 from kbbot.application.chat.guardrails import Guardrails
 from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.chat.router import RouteQuestion
+from kbbot.application.learning.lessons import lesson_from
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.generate_sql import GenerateSQL, SQLAnswer, SQLContext
 from kbbot.core.errors import (
@@ -471,6 +474,94 @@ async def test_a_broken_stream_keeps_what_the_user_saw(world: World) -> None:
     assert world.last.content == "You have 7 days"
     assert world.last.metadata["answered"] is False
     assert world.last.metadata["error"] == LLMUnavailable.code
+
+
+async def test_a_stopped_answer_is_saved_as_far_as_it_was_read(world: World) -> None:
+    llm = TokenLLM("Within ", "7 days [1].", " More")
+    events = world.chat(llm).execute(TENANT, "Return window?")
+    async for event in events:
+        if event == Token("7 days [1]."):
+            break
+    await events.aclose()
+    assert (world.last.role, world.last.content) == (Role.ASSISTANT, "Within 7 days [1].")
+    assert (world.last.metadata["answered"], world.last.metadata["error"]) == (False, STOPPED)
+    assert lesson_from(world.last) is None
+
+
+async def test_nothing_is_saved_of_an_answer_nobody_saw(world: World) -> None:
+    events = world.chat(TokenLLM("Within 7 days")).execute(TENANT, "Return window?")
+    assert isinstance(await anext(events), Meta)
+    await events.aclose()
+    assert [m.role for m in world.conversations.messages] == [Role.USER]
+
+
+async def test_a_reader_who_leaves_after_the_answer_changes_nothing(world: World) -> None:
+    events = world.chat(TokenLLM("7 days [1].")).execute(TENANT, "Return window?")
+    async for event in events:
+        if isinstance(event, Done):
+            break
+    await events.aclose()
+    assert len(world.conversations.messages) == 2
+    assert "error" not in world.last.metadata
+
+
+async def test_leaving_while_the_answer_is_saved_does_not_save_it_twice(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add, saving = world.conversations.add_message, asyncio.Event()
+
+    async def slow(message: Message) -> None:
+        if message.role is Role.ASSISTANT:
+            saving.set()
+            await asyncio.sleep(0.01)
+        await add(message)
+
+    monkeypatch.setattr(world.conversations, "add_message", slow)
+
+    async def read(scope: anyio.CancelScope) -> None:
+        with scope:
+            await world.ask(TokenLLM("7 days [1]."), "Return window?")
+
+    scope = anyio.CancelScope()
+    reader = asyncio.create_task(read(scope))
+    await saving.wait()
+    scope.cancel()
+    await reader
+    assert len(world.conversations.messages) == 2
+    assert (world.last.metadata["answered"], world.last.metadata.get("error")) == (True, None)
+
+
+async def test_a_cancelled_task_saves_the_answer_and_stays_cancelled(world: World) -> None:
+    waiting = asyncio.Event()
+
+    class SlowLLM(TokenLLM):
+        async def stream(self, *args: Any, **kwargs: Any) -> AsyncIterator[str]:
+            async for token in super().stream(*args, **kwargs):
+                yield token
+            waiting.set()
+            await asyncio.Event().wait()
+
+    reader = asyncio.create_task(world.ask(SlowLLM("7 days"), "Return window?"))
+    await waiting.wait()
+    reader.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await reader
+    assert (world.last.content, world.last.metadata["error"]) == ("7 days", STOPPED)
+
+
+async def test_a_stopped_answer_that_cannot_be_saved_still_stops(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events = world.chat(TokenLLM("7 days", " more")).execute(TENANT, "Return window?")
+    async for event in events:
+        if isinstance(event, Token):
+            break
+
+    async def failing(message: Message) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(world.conversations, "add_message", failing)
+    await events.aclose()
 
 
 async def test_an_empty_answer_is_an_error(world: World) -> None:

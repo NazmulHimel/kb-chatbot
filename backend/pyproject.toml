@@ -17,6 +17,7 @@ dependencies = [
   "alembic>=1.14",
   "structlog>=24.4",
   "httpx>=0.27",
+  "anyio>=4.5",
   "tenacity>=9.0",
   # openai 3.x moved to the httpx2 fork, which respx cannot mock; stay on the httpx line.
   "openai>=2.0,<3",

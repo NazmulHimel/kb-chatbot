@@ -12,7 +12,7 @@ guardrails -> conversation -> rewrite -> route -> documents and/or shop data -> 
   documents are searched instead. This also catches questions routed there by mistake.
 * **Saved:** the user's message before any model call, the answer with its metadata (route,
   sources, SQL, timings, token usage) before ``Done``. If the answer breaks off, the part the
-  user saw is saved with the error code.
+  user saw is saved with the error code, also when the user stops it (``stopped``).
 * **Refused questions** are saved too, marked ``blocked``, and are left out of the history the
   rewriter sees, so a blocked prompt injection cannot come back through a follow-up.
 
@@ -47,6 +47,7 @@ from kbbot.application.chat.router import RouteQuestion
 from kbbot.application.chat.text import CITATION, plain
 from kbbot.application.retrieval.retrieve import Retrieve
 from kbbot.application.sql.generate_sql import GenerateSQL, SQLAnswer
+from kbbot.core.concurrency import finish_despite_disconnect
 from kbbot.core.errors import (
     LLM_ERRORS,
     DomainError,
@@ -77,6 +78,7 @@ from kbbot.prompts import render_prompt
 log = structlog.get_logger(__name__)
 
 NO_ANSWER = "NO_ANSWER"
+STOPPED = "stopped"  # error code of an answer whose reader left
 DONT_KNOW = {
     Language.EN: (
         "I'm sorry, I don't know the answer to that. "
@@ -239,6 +241,10 @@ class AnswerQuestion:
             done = await self._finish(turn)
         except Exception as exc:  # the stream has started: report it as an event
             yield await self._fail(turn, exc)
+        except BaseException:  # closed or cancelled: the reader pressed stop or left
+            await self._save_partial(turn, STOPPED)
+            log.info("chat.stopped", route=str(decision.route), chars=len(turn.text))
+            raise
         else:
             yield done
 
@@ -297,42 +303,47 @@ class AnswerQuestion:
         else:
             error = Error(code="internal-error", message=FAILED[turn.language])
             log.error("chat.failed", code=error.code, exc_info=exc)
-        if turn.text:
-            turn.answered = False
-            turn.metadata["error"] = error.code
-            try:
-                await self._save(turn)
-            except Exception as save_error:  # already failing: report the first error
-                log.error("chat.partial_not_saved", exc_info=save_error)
+        await self._save_partial(turn, error.code)
         return error
+
+    async def _save_partial(self, turn: _Turn, code: str) -> None:
+        """What the user saw of an answer that broke off. Never raises."""
+        if not turn.text:
+            return
+        turn.answered = False
+        turn.metadata["error"] = code
+        try:
+            await self._save(turn)
+        except Exception as exc:  # already failing: the first error counts
+            log.error("chat.partial_not_saved", exc_info=exc)
 
     async def _save(self, turn: _Turn) -> None:
         turn.timings["total"] = turn.elapsed_ms()
         usage = turn.usage
-        await self._conversations.add_message(
-            Message(
-                id=turn.message_id,
-                tenant_id=turn.tenant_id,
-                conversation_id=turn.conversation_id,
-                role=Role.ASSISTANT,
-                content=turn.text,
-                citations=turn.citations,
-                metadata=freeze(
-                    turn.metadata
-                    | {
-                        "language": str(turn.language),
-                        "answered": turn.answered,
-                        "model": self._llm.model_name,
-                        "timings_ms": dict(turn.timings),
-                        "usage": {
-                            "prompt_tokens": usage.prompt_tokens,
-                            "completion_tokens": usage.completion_tokens,
-                            "llm_calls": usage.calls,
-                        },
-                    }
-                ),
-            )
+        message = Message(
+            id=turn.message_id,
+            tenant_id=turn.tenant_id,
+            conversation_id=turn.conversation_id,
+            role=Role.ASSISTANT,
+            content=turn.text,
+            citations=turn.citations,
+            metadata=freeze(
+                turn.metadata
+                | {
+                    "language": str(turn.language),
+                    "answered": turn.answered,
+                    "model": self._llm.model_name,
+                    "timings_ms": dict(turn.timings),
+                    "usage": {
+                        "prompt_tokens": usage.prompt_tokens,
+                        "completion_tokens": usage.completion_tokens,
+                        "llm_calls": usage.calls,
+                    },
+                }
+            ),
         )
+        with finish_despite_disconnect():
+            await self._conversations.add_message(message)
 
     # ------------------------------------------------------------------ answer
 

@@ -7,7 +7,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("install", "install-ml", "install-data", "lint", "format", "typecheck", "test", "test-slow", "migrate", "run", "check")]
+    [ValidateSet("install", "install-ml", "install-data", "lint", "format", "typecheck", "test", "test-slow", "migrate", "openapi", "run", "check")]
     [string]$Task = "check"
 )
 
@@ -68,6 +68,10 @@ switch ($Task) {
     "migrate" {
         Assert-Venv
         Invoke-Checked $Python @("-m", "alembic", "upgrade", "head")
+    }
+    "openapi" {
+        Assert-Venv
+        Invoke-Checked $Python @("scripts\export_openapi.py")
     }
     "run" {
         Assert-Venv

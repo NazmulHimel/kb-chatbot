@@ -140,6 +140,18 @@ class ConversationRepository(Protocol):
         """Return a conversation or None."""
         ...
 
+    async def list_conversations(
+        self,
+        tenant_id: str,
+        user_id: str,
+        *,
+        limit: int,
+        before: tuple[datetime, str] | None = None,
+    ) -> list[Conversation]:
+        """The user's conversations, most recently used first. ``before`` continues a list:
+        the ``updated_at`` and id of its last conversation."""
+        ...
+
     async def add_message(self, message: Message) -> None:
         """Append a message."""
         ...
@@ -176,6 +188,12 @@ class FeedbackRepository(Protocol):
 
     async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
         """All feedback on a message."""
+        ...
+
+    async def ratings_by(
+        self, tenant_id: str, user_id: str | None, message_ids: Sequence[str]
+    ) -> dict[str, Rating]:
+        """How this user (None: the anonymous one) rated these messages, by message id."""
         ...
 
     async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:

@@ -1,6 +1,6 @@
 # Phase 3 (Prompts 11–14) — Product and delivery: step-by-step plan
 
-- Status: proposed 2026-12-21, waiting for approval
+- Status: approved 2026-12-21, including document-only answers for widget visitors (design decision 4)
 - Requirements: Prompts 11–14 in [`docs/DEVELOPMENT_PROMPTS.md`](../DEVELOPMENT_PROMPTS.md)
 - Progress is tracked as checkboxes in [`docs/IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
 
@@ -12,13 +12,15 @@ Decisions the user made (2026-12-21):
 - **Node 24** instead of the installed 20.18.
 - **Login before the admin panel.** The order is 11 → 13 (login and security) → 12 → 13 (evaluation) → 14. Step numbers keep the prompt's number, so 13.1–13.5 come before 12.1.
 
+This PC only runs signed PowerShell scripts (`AllSigned`), so `.\tasks.ps1` may be refused in a normal terminal. The commands in this plan therefore call Python directly.
+
 Carried over from Phase 2: one commit per sub-step, tests green each time, plans in `docs/plans/`, and "check the previous step first".
 
 ## What the user does, and when
 
 | Before | Do this |
 |---|---|
-| 11.1 | In `backend`: `.\tasks.ps1 migrate` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
+| 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 (nodejs.org or `winget install OpenJS.NodeJS.24`) and open a new terminal. `node --version` must show v24. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
 | 14.1 | Start Docker Desktop (installed, not running). |
@@ -56,6 +58,14 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - A stopped answer is saved with `error: "stopped"`. It teaches nothing and does not appear in the gap report.
   - `scripts/export_openapi.py`, and a test that `backend/openapi.json` is current.
   - Deleting a conversation is left out on purpose: learned answers use its messages to notice changed sources (10.4) → backlog.
+
+  ✅ *Done, with these additions:*
+  - **List:** `GET /conversations` returns `items` and `next`; send `next` as `before` for more. The last used conversation is on top.
+  - **Stop:** a stopped answer is saved with `error: "stopped"` and without citations, because those come after the text. Nothing is saved if no text had appeared yet. When a reader leaves, the server cancels everything that request does, saving included, so the save is shielded from that (`finish_despite_disconnect` in `core/concurrency.py`). An answer that was complete is saved as complete, even if the reader leaves at that moment.
+  - **Passage:** `GET /chunks/{id}` returns the Markdown text and the headings separately.
+  - **Schema:** after changing the API run `.\.venv\Scripts\python.exe scripts\export_openapi.py`; a test fails until then.
+  - **Tried live** (Groq, bge-m3, copy of the data): the connection was cut in the middle of an answer. The text was saved 21 ms later, and the conversation went on normally.
+  - **Tests:** 16 new ones. Ten behaviours were broken on purpose; one was not noticed at first (swallowing the cancellation) and has a test now.
 - **11.2 Frontend scaffold**
   - `frontend/` with Next.js 16 (App Router), TypeScript 5.9 strict, Tailwind 4, shadcn/ui, TanStack Query 5, Zod 4, ESLint 9, Prettier, Vitest 5 and Testing Library. Exact versions in `package-lock.json`, `engines: node >=24`.
   - Folders as in the prompt: `src/app`, `src/features/{chat,admin}`, `src/components/ui`, `src/lib`.

@@ -307,11 +307,33 @@ async def test_conversations_messages_and_feedback(sessions: Sessions) -> None:
     expected = {("u2", Rating.UP), ("u1", Rating.DOWN), (None, Rating.DOWN)}
     assert {(f.user_id, f.rating) for f in stored} == expected
     assert len(stored) == 3
+    ids = [m.id for m in messages]
+    assert await feedback.ratings_by("t1", "u1", ids) == {ids[1]: Rating.DOWN, ids[3]: Rating.UP}
+    assert await feedback.ratings_by("t1", None, ids) == {ids[1]: Rating.DOWN}
+    assert await feedback.ratings_by("t1", "u1", ids[3:]) == {ids[3]: Rating.UP}
+    assert await feedback.ratings_by("t2", "u1", ids) == {}
     votes = await feedback.list_for_knowledge("t1", "k1")
     assert [f.user_id for f in votes] == ["u2", "u1", None, "u1"]  # oldest first
     assert votes[-1] == other
     assert await feedback.list_for_knowledge("t2", "k1") == []
     assert await feedback.list_for_knowledge("t1", "k2") == []
+
+
+async def test_a_list_of_conversations_continues_where_it_ended(sessions: Sessions) -> None:
+    repo = SqlConversationRepository(sessions)
+    now = datetime.now(UTC)
+    conversations = [  # two used at the same moment
+        Conversation(id=f"c{n}", tenant_id="t1", user_id="u1", updated_at=now + timedelta(days=d))
+        for n, d in enumerate([0, 1, 1, 2])
+    ]
+    for conversation in conversations:
+        await repo.save_conversation(conversation)
+    seen: list[str] = []
+    before = None
+    while page := await repo.list_conversations("t1", "u1", limit=1, before=before):
+        seen += [c.id for c in page]
+        before = (page[-1].updated_at, page[-1].id)
+    assert seen == ["c3", "c2", "c1", "c0"]
 
 
 async def test_queries_for_the_gap_report(sessions: Sessions) -> None:

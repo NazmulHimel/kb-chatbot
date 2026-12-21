@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Hashable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Hashable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
+
+import anyio
 
 
 @dataclass(slots=True)
@@ -46,3 +48,14 @@ class KeyedLock:
         ``locks or KeyedLock()`` would then silently replace a shared instance.
         """
         return len(self._entries)
+
+
+@contextmanager
+def finish_despite_disconnect() -> Iterator[None]:
+    """Let the block finish although the request it belongs to was cancelled.
+
+    When a client disconnects, the server (anyio) cancels every ``await`` of its request again
+    and again, so without this nothing could be saved any more.
+    """
+    with anyio.CancelScope(shield=True):
+        yield

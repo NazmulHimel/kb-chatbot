@@ -134,6 +134,12 @@ def split_sections(markdown: str) -> list[_Section]:
     return sections
 
 
+def passage_body(chunk_text: str) -> str:
+    """A chunk's text without the title and headings that the chunker puts in front of it."""
+    _, _, body = chunk_text.partition(PARAGRAPH)
+    return body or chunk_text
+
+
 class StructureAwareChunker:
     """ChunkerPort that respects document structure and both English and Bangla sentences."""
 
