@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Protocol
 
 from kbbot.domain.models import (
@@ -12,6 +13,7 @@ from kbbot.domain.models import (
     Feedback,
     IngestionJob,
     Message,
+    Rating,
     ReviewStatus,
     SchemaAnnotation,
     Source,
@@ -138,6 +140,15 @@ class ConversationRepository(Protocol):
         """Messages oldest first; with ``limit`` only the most recent ones."""
         ...
 
+    async def get_messages(self, tenant_id: str, message_ids: Sequence[str]) -> list[Message]:
+        """Messages of the tenant by id, from any conversation (unknown ids are skipped)."""
+        ...
+
+    async def list_unanswered(self, tenant_id: str, since: datetime) -> list[Message]:
+        """Answers saved as ``answered: false`` since then, from every conversation, oldest
+        first; without refusals (``blocked``) and answers that broke off (``error``)."""
+        ...
+
 
 class FeedbackRepository(Protocol):
     """User feedback on assistant messages."""
@@ -155,6 +166,12 @@ class FeedbackRepository(Protocol):
 
     async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
         """All feedback that counts for a learned item, oldest first."""
+        ...
+
+    async def list_since(
+        self, tenant_id: str, since: datetime, *, rating: Rating
+    ) -> list[Feedback]:
+        """The tenant's feedback with this rating given since then, oldest first."""
         ...
 
 

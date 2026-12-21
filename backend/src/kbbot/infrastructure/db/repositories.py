@@ -6,6 +6,7 @@ Each public method runs in its own transaction. Every query filters by ``tenant_
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import TypeAlias
 
 from sqlalchemy import delete, func, select
@@ -19,7 +20,9 @@ from kbbot.domain.models import (
     IngestionJob,
     JobStatus,
     Message,
+    Rating,
     ReviewStatus,
+    Role,
     SchemaAnnotation,
     Source,
     SQLExample,
@@ -271,6 +274,34 @@ class SqlConversationRepository:
             rows = list(await session.scalars(query))
         return [mappers.message_from_row(r) for r in reversed(rows)]
 
+    async def get_messages(self, tenant_id: str, message_ids: Sequence[str]) -> list[Message]:
+        if not message_ids:
+            return []
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(MessageRow)
+                .where(MessageRow.tenant_id == tenant_id, MessageRow.id.in_(list(message_ids)))
+                .order_by(MessageRow.created_at, MessageRow.id)
+            )
+            return [mappers.message_from_row(r) for r in rows]
+
+    async def list_unanswered(self, tenant_id: str, since: datetime) -> list[Message]:
+        metadata = MessageRow.metadata_
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(MessageRow)
+                .where(
+                    MessageRow.tenant_id == tenant_id,
+                    MessageRow.created_at >= since,
+                    MessageRow.role == Role.ASSISTANT.value,
+                    metadata["answered"].as_boolean().is_(False),
+                    metadata["blocked"].as_string().is_(None),
+                    metadata["error"].as_string().is_(None),
+                )
+                .order_by(MessageRow.created_at, MessageRow.id)
+            )
+            return [mappers.message_from_row(r) for r in rows]
+
 
 class SqlFeedbackRepository:
     """Feedback table."""
@@ -304,6 +335,21 @@ class SqlFeedbackRepository:
             rows = await session.scalars(
                 select(FeedbackRow)
                 .where(FeedbackRow.tenant_id == tenant_id, FeedbackRow.knowledge_id == knowledge_id)
+                .order_by(FeedbackRow.created_at, FeedbackRow.id)
+            )
+            return [mappers.feedback_from_row(r) for r in rows]
+
+    async def list_since(
+        self, tenant_id: str, since: datetime, *, rating: Rating
+    ) -> list[Feedback]:
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(FeedbackRow)
+                .where(
+                    FeedbackRow.tenant_id == tenant_id,
+                    FeedbackRow.created_at >= since,
+                    FeedbackRow.rating == rating.value,
+                )
                 .order_by(FeedbackRow.created_at, FeedbackRow.id)
             )
             return [mappers.feedback_from_row(r) for r in rows]

@@ -1,7 +1,9 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -26,6 +28,7 @@ from kbbot.domain.models import (
     VerifiedAnswer,
     freeze,
 )
+from kbbot.infrastructure.db.models import MessageRow
 from kbbot.infrastructure.db.repositories import (
     SqlConversationRepository,
     SqlDocumentRepository,
@@ -268,6 +271,71 @@ async def test_conversations_messages_and_feedback(sessions: Sessions) -> None:
     assert votes[-1] == other
     assert await feedback.list_for_knowledge("t2", "k1") == []
     assert await feedback.list_for_knowledge("t1", "k2") == []
+
+
+async def test_queries_for_the_gap_report(sessions: Sessions) -> None:
+    conversations = SqlConversationRepository(sessions)
+    feedback = SqlFeedbackRepository(sessions)
+    since = datetime(2026, 1, 8, tzinfo=UTC)
+
+    async def add(
+        content: str, *, tenant: str = "t1", age: int = 0, role: Role = Role.ASSISTANT, **meta: Any
+    ) -> Message:
+        conversation = Conversation(tenant_id=tenant)
+        await conversations.save_conversation(conversation)
+        message = Message(
+            tenant_id=tenant,
+            conversation_id=conversation.id,
+            role=role,
+            content=content,
+            metadata=freeze(meta),
+            created_at=since + timedelta(hours=1) - timedelta(days=age),
+        )
+        await conversations.add_message(message)
+        return message
+
+    second = await add("second", answered=False)
+    first = await add("first", answered=False, sql_error="unsafe-sql")
+    edge = await add("edge", answered=False)  # exactly at the start of the window
+    async with sessions.begin() as session:
+        for message, moment in ((first, since + timedelta(minutes=1)), (edge, since)):
+            await session.execute(
+                update(MessageRow).where(MessageRow.id == message.id).values(created_at=moment)
+            )
+    good = await add("good", answered=True)
+    other = await add("other tenant", tenant="t2", answered=False)
+    await add("old", age=1, answered=False)
+    await add("refused", answered=False, blocked="injection")
+    await add("broken off", answered=False, error="llm-unavailable")
+    await add("question", role=Role.USER)
+    await add("no metadata")
+
+    found = await conversations.list_unanswered("t1", since)
+    assert [m.content for m in found] == ["edge", "first", "second"]
+    assert found[-1] == second
+    ids = [second.id, "missing", other.id, good.id]
+    assert {m.id for m in await conversations.get_messages("t1", ids)} == {second.id, good.id}
+    assert await conversations.get_messages("t1", []) == []
+
+    def vote(message: Message, rating: Rating, minutes: int, user: str = "u1") -> Feedback:
+        return Feedback(
+            tenant_id=message.tenant_id,
+            message_id=message.id,
+            rating=rating,
+            user_id=user,
+            created_at=since + timedelta(minutes=minutes),
+        )
+
+    late, early = vote(good, Rating.DOWN, 5), vote(second, Rating.DOWN, 0)
+    for item in (
+        late,
+        early,
+        vote(first, Rating.DOWN, -1),
+        vote(good, Rating.UP, 5, user="u2"),
+        vote(other, Rating.DOWN, 5),
+    ):
+        await feedback.save(item)
+    assert await feedback.list_since("t1", since, rating=Rating.DOWN) == [early, late]
 
 
 async def test_knowledge(sessions: Sessions) -> None:

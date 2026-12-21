@@ -156,3 +156,13 @@ class BgeM3Embedder:
         (vector,) = await asyncio.to_thread(self._encode, [text])
         self._queries.put(text, vector)
         return list(vector)
+
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        found = {text: self._queries.get(text) for text in texts}
+        missing = [text for text, vector in found.items() if vector is None]
+        if missing:
+            vectors = await asyncio.to_thread(self._encode, missing)
+            for text, vector in zip(missing, vectors, strict=True):
+                self._queries.put(text, vector)
+                found[text] = vector
+        return [list(found[text] or ()) for text in texts]

@@ -24,8 +24,10 @@ from kbbot.domain.models import (
     LLMResult,
     Message,
     ParsedDocument,
+    Rating,
     RetrievedChunk,
     ReviewStatus,
+    Role,
     SchemaAnnotation,
     Source,
     SQLExample,
@@ -184,6 +186,10 @@ class FakeEmbedder:
     async def embed_query(self, text: str) -> list[float]:
         self.calls += 1
         return self.vector(text)
+
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls += 1
+        return [self.vector(t) for t in texts]
 
 
 class FakeReranker:
@@ -430,6 +436,21 @@ class InMemoryConversationRepository:
         ]
         return found[-limit:] if limit else found
 
+    async def get_messages(self, tenant_id: str, message_ids: Sequence[str]) -> list[Message]:
+        return [m for m in self.messages if m.tenant_id == tenant_id and m.id in message_ids]
+
+    async def list_unanswered(self, tenant_id: str, since: datetime) -> list[Message]:
+        return [
+            m
+            for m in self.messages
+            if m.tenant_id == tenant_id
+            and m.created_at >= since
+            and m.role is Role.ASSISTANT
+            and m.metadata.get("answered") is False
+            and not m.metadata.get("blocked")
+            and not m.metadata.get("error")
+        ]
+
 
 class InMemoryFeedbackRepository:
     def __init__(self) -> None:
@@ -446,6 +467,15 @@ class InMemoryFeedbackRepository:
     async def list_for_knowledge(self, tenant_id: str, knowledge_id: str) -> list[Feedback]:
         return [
             f for f in self.items if f.tenant_id == tenant_id and f.knowledge_id == knowledge_id
+        ]
+
+    async def list_since(
+        self, tenant_id: str, since: datetime, *, rating: Rating
+    ) -> list[Feedback]:
+        return [
+            f
+            for f in self.items
+            if f.tenant_id == tenant_id and f.created_at >= since and f.rating is rating
         ]
 
 

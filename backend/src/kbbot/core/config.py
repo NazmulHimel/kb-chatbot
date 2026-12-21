@@ -169,7 +169,9 @@ class LearningSettings(BaseModel):
     # Up-votes minus down-votes of different users for one question; 0 = only admins approve.
     auto_approve_threshold: int = Field(default=3, ge=0)
     gap_window_days: int = Field(default=7, gt=0)
-    gap_similarity: float = Field(default=0.8, ge=0, le=1)
+    # Chosen with bge-m3 on English and Bangla shop questions: 0.8 hardly groups anything,
+    # below 0.65 different topics run together.
+    gap_similarity: float = Field(default=0.7, ge=0, le=1)
 
 
 class JobSettings(BaseModel):

@@ -24,6 +24,10 @@ class EmbedderPort(Protocol):
         """Embed one search query."""
         ...
 
+    async def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+        """Like :meth:`embed_query` for each text, but computed together, which is faster."""
+        ...
+
 
 class RerankerPort(Protocol):
     """Re-orders retrieval candidates by relevance to the query."""

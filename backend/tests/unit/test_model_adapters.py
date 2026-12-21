@@ -83,6 +83,26 @@ async def test_query_embeddings_are_cached(tmp_path: Path) -> None:
     assert len(model.calls) == 4
 
 
+async def test_many_queries_share_the_cache_and_are_computed_together(tmp_path: Path) -> None:
+    model = FakeSentenceTransformer(8)
+    emb = embedder(tmp_path, Factory(model), cache=8)
+    refund = await emb.embed_query("refund")
+
+    vectors = await emb.embed_queries(["b b", "refund", "c c c", "b b"])
+    assert len(model.calls) == 2  # one call for the two new questions
+    assert vectors[1] == refund
+    assert vectors[0] == vectors[3] == await emb.embed_query("b b")
+    assert vectors[2] == await emb.embed_query("c c c") != vectors[0]
+    assert len(model.calls) == 2
+
+    vectors[1].append(99.0)  # callers cannot corrupt the cache
+    assert await emb.embed_queries(["refund"]) == [refund]
+    assert await emb.embed_queries([]) == []
+    assert len(model.calls) == 2  # still nothing computed again
+    small = embedder(tmp_path, Factory(FakeSentenceTransformer(8)), cache=1)
+    assert len(await small.embed_queries(["a", "b", "c"])) == 3  # more than the cache holds
+
+
 async def test_dimension_mismatch_is_reported(tmp_path: Path) -> None:
     emb = embedder(tmp_path, Factory(FakeSentenceTransformer(4)), dimension=8)
     with pytest.raises(ValidationFailed, match=r"vector\.dim"):

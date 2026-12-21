@@ -19,6 +19,7 @@ from kbbot.application.ingestion.faq import ImportFaqDocuments
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
+from kbbot.application.learning.gap_report import ReportGaps
 from kbbot.application.learning.library import KnowledgeLibrary
 from kbbot.application.learning.record_feedback import RecordFeedback
 from kbbot.application.learning.review import ReviewKnowledge
@@ -199,6 +200,18 @@ class Container:
         )
         return ReviewKnowledge(
             library=self.knowledge_library, check_sql=check_sql, locks=self.knowledge_locks
+        )
+
+    @property
+    def report_gaps(self) -> ReportGaps:
+        """Questions the bot could not answer well, grouped into topics."""
+        return ReportGaps(
+            conversations=self.conversations,
+            feedback=self.feedback,
+            embedder=self.embedder,
+            clock=self.clock,
+            window_days=self.settings.learning.gap_window_days,
+            similarity=self.settings.learning.gap_similarity,
         )
 
     @property

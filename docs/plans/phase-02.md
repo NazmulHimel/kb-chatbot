@@ -50,7 +50,7 @@ Decisions the user made:
   - `ingestion`: upload_dir, max_upload_mb, allowed_extensions, url_timeout, url_max_bytes.
   - `sql`: row_limit=200, timeout_s=5, max_retries=2.
   - `chat`: history_messages=6, max_answer_tokens.
-  - `learning`: auto_approve_threshold=3, gap_window_days=7, gap_similarity=0.8.
+  - `learning`: auto_approve_threshold=3, gap_window_days=7, gap_similarity=0.7 (0.8 until 10.3).
   - `jobs`: max_concurrency=2, scheduler_enabled, url_resync_minutes=60, schema_resync_hours=24.
   - `rag`: rrf_k=60, verified_answer_threshold=0.85.
 - `pyproject.toml`:
@@ -377,6 +377,20 @@ Decisions the user made:
   - Embeds the questions and clusters them greedily (centroid cosine ≥ `gap_similarity`, pure Python).
   - Returns the top topics with counts and example questions.
   - `GET /admin/gap-report`.
+
+  ✅ *Done, with these changes and additions:*
+  - **Fix from the 10.3 check:** see 10.2, "Approve what you read" (`f8a2eec`).
+  - **API:** `GET /api/v1/admin/gap-report?days=&limit=` (`container.report_gaps`). Returns `since`, `questions`, `skipped`, `total_topics` and `topics`, each with `question` (the wording asked most), up to 4 other wordings as `examples`, `count`, `conversations`, `unanswered`, `disliked` and `last_asked_at`.
+  - **What counts:** answers saved with `answered: false`, and answers with a thumbs-down that still stands. For votes the time of the vote decides, so a new vote on an old answer counts. An answer that is both counts once. Refusals (`blocked`) and answers that broke off (`error`) are left out, also when voted down: new knowledge would not help them.
+  - **Ranked by conversations, then by questions.** "I don't know" asks the customer to try other words, so one person alone could otherwise fill the top of the list.
+  - **Average similarity instead of the centroid** (the plan said centroid cosine). Measured with bge-m3 on 76 English and Bangla questions about 19 topics: the centre of a big topic is similar to nearly everything, so big topics swallowed others. At 0.7, 76% of the pairs grouped by average similarity belong together, against 43% with the centroid.
+  - **`gap_similarity` is now 0.7** (was 0.8, a guess that split the 19 topics into 59 groups). Grouping stays approximate: some topics appear twice, and close ones (return and refund) can be merged.
+  - **At most 200 different wordings** are compared, the most asked and newest; the rest is counted in `skipped`. The same question in other case, spacing or end punctuation is one wording.
+  - **`EmbedderPort.embed_queries`** (new): several questions at once, sharing the query cache. One by one took 0.37 s per question on this CPU, more than two minutes for a full report.
+  - **Personal data** in questions is masked.
+  - **Tried live** on a copy of the data, with 293 gap questions and 100,000 other messages: 11 s for the first report, about 1 s after that. Other requests stayed fast meanwhile (median 8 ms, at most 153 ms). No new database index is needed at that size.
+  - **Tests:** 11 for the use case, 2 through the real app, 1 for the queries, 1 for the embedder. Seventeen behaviours were each broken on purpose, and tests failed every time.
+  - **Not covered:** a question whose knowledge has been added since stays in the report until it leaves the window (`last_asked_at` helps to judge).
 - 10.4 `application/learning/resync.py` + `infrastructure/jobs/scheduler.py`:
   - APScheduler `AsyncIOScheduler` starts in the lifespan when `jobs.scheduler_enabled` is set (off in tests).
   - Every `url_resync_minutes` it enqueues `ingest_url` for every URL source of every tenant; unchanged hashes are skipped and missing pages (404) delete the document.
