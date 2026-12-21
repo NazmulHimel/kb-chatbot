@@ -250,7 +250,7 @@ Decisions the user made:
   - **Language:** `detect_language()` (`application/chat/language.py`) says Bangla when Bangla letters are at least 30 % of the letters, so "আমার order কোথায়?" is Bangla. The 9.3 router reuses it.
   - **PII masking lives in `core/pii.py`, not in guardrails:** the logging pipeline in `core` must not import application code.
     - `mask_pii()` masks e-mails, Bangladeshi mobiles (`01712-345678`, `+880 1712 345 678`, Bangla digits), international numbers starting with `+`, and 13–19 digit card numbers (spaces or dashes allowed, no Luhn check: over-masking a log line costs little).
-    - Phones are masked before cards, because `8801712345678` has 13 digits. Dates, times, prices, order numbers and tracking codes are left alone.
+    - Phones are masked before cards, because `8801712345678` has 13 digits. Dates, times, prices, order numbers and tracking codes are left alone, and so are UUIDs (fixed in the 9.5 check: a job or conversation id with 13 digits in a row was logged as `…-ad[card]d`).
     - `mask_pii_processor` runs on **every** log line, not only questions: every field (nested lists and dicts too) except timestamp, level, logger, request and tenant ids. It runs after exceptions are formatted, so tracebacks and standard-library log messages are masked too.
   - **Tests:** 31 attacks (English, Bangla, obfuscated) and 16 safe questions, replies in both languages, length limits, empty input, the logged fields, PII cases in both directions, and a JSON log test with a question, a list, a dict, a stdlib message and an exception. Removing the invisible-character step, the log processor, the mask order or the pattern normalisation makes tests fail.
   - **Fixes from the 9.1 check:** three ordinary questions were refused as attacks, and are now tests that must pass:
@@ -318,6 +318,19 @@ Decisions the user made:
   - `POST /chat` (body: question, conversation_id?).
   - `GET /conversations/{id}` (messages with citations and metadata).
   - Errors after the stream has started become an `error` event.
+
+  ✅ *Done, with these additions:*
+  - **Fixes from the 9.5 check:** see 9.4 (`8657042`).
+  - **Wire format:** `event: <name>` and one `data:` line of JSON per frame. The JSON repeats the name as `type`, so clients can treat the events as one discriminated union. Order: `meta`, `sql`?, `token`…, `citations`?, then `done` or `error`. Infinity (not valid JSON) is sent as null.
+  - **For Prompt 11:** every event is a schema in the OpenAPI document (`MetaEvent`, `TokenEvent`…), so `openapi-typescript` can generate the types.
+  - **HTTP status or event:** the route fetches the first event before it starts the response, so an unknown conversation is a normal 404 problem+json. Later failures are `error` events; their `message` can be shown to the user.
+  - **Request:** unknown fields are rejected (a misspelt `conversation_id` would silently start a new conversation). Questions over `chat.max_question_chars` get a polite answer; only over 20,000 characters is it a 422.
+  - **`GET /conversations/{id}?limit=100`:** the last messages, oldest first, with `has_more`. Answers carry named fields (`route`, `language`, `answered`, `sql`, `row_count`, `from_verified`, `error`), not the raw metadata: a customer can call this endpoint. The debug view of Prompt 12 needs its own admin route.
+  - **Owner check:** `application/chat/conversations.py::find_conversation`, shared by both endpoints.
+  - **Disconnect (stop button):** the use case and the model stream are closed at once. The question stays saved, the partial answer does not.
+  - **Tried live** (uvicorn, bge-m3, Groq): an uploaded policy, a hybrid question, a follow-up, a Bangla count (191, as in the database), a disconnect and a 404. With the model loaded, 1.6–4.2 s per answer; the server kept answering other requests (median 7 ms).
+  - **Open: cold start.** bge-m3 loads on first use, 15 s to over a minute on this CPU, so the first question after a restart waits that long, and other requests stalled for up to 2–3 s. A warm-up at startup would fix it.
+  - **Tests:** 8 unit tests (frames, failures while streaming) and 15 through the real app (reading back, tenants and users, bad requests, refusals, OpenAPI). One runs at ASGI level: a token arrives while the answer is still being written, another request is served meanwhile, and a disconnect stops the model. Seven behaviours were each broken on purpose, and tests failed every time.
 - Tests: each route with fakes, SSE event order (meta first, done last), "I don't know" on empty retrieval, injection refusal, persistence fields.
 
 ## Prompt 10 — Learning loop

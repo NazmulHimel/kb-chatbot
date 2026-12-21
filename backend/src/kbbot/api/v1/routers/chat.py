@@ -1,0 +1,56 @@
+"""Ask a question (streamed answer) and read a conversation."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Query, status
+
+from kbbot.api.deps import ContainerDep, TenantDep, UserDep
+from kbbot.api.schemas.chat import ChatEventOut, ChatRequest, ConversationOut
+from kbbot.api.sse import EventStreamResponse, event_stream
+from kbbot.application.chat.conversations import find_conversation
+
+router = APIRouter(tags=["chat"])
+
+
+@router.post(
+    "/chat",
+    status_code=status.HTTP_200_OK,
+    response_class=EventStreamResponse,
+    responses={
+        200: {
+            "model": ChatEventOut,
+            "description": "Server-sent events, one per frame",
+            # FastAPI would call every non-JSON body a string, which contradicts the model.
+            "content": {"text/event-stream": {"schema": {"type": "object"}}},
+        }
+    },
+)
+async def chat(
+    body: ChatRequest, container: ContainerDep, tenant_id: TenantDep, user_id: UserDep
+) -> EventStreamResponse:
+    """Answer a question as server-sent events: `meta`, then `sql` if shop data is used,
+    `token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends
+    the stream with `error`; an unknown conversation is a normal 404."""
+    events = container.answer_question.execute(
+        tenant_id, body.question, conversation_id=body.conversation_id, user_id=user_id
+    )
+    # Fetched before the response starts: what is raised up to here still gets its HTTP status.
+    first = await anext(events)
+    return EventStreamResponse(event_stream(first, events))
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationOut)
+async def get_conversation(
+    conversation_id: str,
+    container: ContainerDep,
+    tenant_id: TenantDep,
+    user_id: UserDep,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> ConversationOut:
+    """The conversation with its last `limit` messages (404 if unknown or another user's)."""
+    repository = container.conversations
+    conversation = await find_conversation(repository, tenant_id, conversation_id, user_id)
+    messages = await repository.list_messages(tenant_id, conversation.id, limit=limit + 1)
+    return ConversationOut.of(conversation, messages[-limit:], has_more=len(messages) > limit)

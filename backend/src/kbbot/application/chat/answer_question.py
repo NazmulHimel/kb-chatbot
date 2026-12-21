@@ -25,13 +25,14 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 import structlog
 
+from kbbot.application.chat.conversations import find_conversation
 from kbbot.application.chat.events import (
     ChatEvent,
     Citations,
@@ -51,7 +52,6 @@ from kbbot.core.errors import (
     LLM_ERRORS,
     DomainError,
     LLMOutputInvalid,
-    NotFound,
     ServiceUnavailable,
     SQLExecutionFailed,
     SQLNotAnswerable,
@@ -195,7 +195,7 @@ class AnswerQuestion:
         *,
         conversation_id: str | None = None,
         user_id: str | None = None,
-    ) -> AsyncIterator[ChatEvent]:
+    ) -> AsyncGenerator[ChatEvent, None]:
         """Starts a new conversation without ``conversation_id``. See the module docs for the
         order of events."""
         verdict = self._guardrails.check(question)
@@ -269,10 +269,7 @@ class AnswerQuestion:
             conversation = Conversation(tenant_id=tenant_id, user_id=user_id, title=title)
             await self._conversations.save_conversation(conversation)
             return conversation, []
-        found = await self._conversations.get_conversation(tenant_id, conversation_id)
-        # Another user's conversation looks the same as a missing one.
-        if found is None or (found.user_id is not None and found.user_id != user_id):
-            raise NotFound(f"Conversation {conversation_id!r} not found")
+        found = await find_conversation(self._conversations, tenant_id, conversation_id, user_id)
         await self._conversations.save_conversation(replace(found, updated_at=utcnow()))
         if self._history_messages == 0:
             return found, []
