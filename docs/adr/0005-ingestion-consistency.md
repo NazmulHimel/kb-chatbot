@@ -44,6 +44,7 @@ document is still listed but no longer searchable, and a retry completes it. The
 could leave deleted content answerable from orphaned vectors. Learned answers go first here too.
 The source of a web page is deleted with its document, otherwise the next re-sync would bring the
 page back; when the page itself is gone (404), the source stays, because the page may return.
+`DeleteSource` deletes all documents this way and then the source, under the document's lock.
 
 Unchanged content is detected with `sha256(title + markdown)`, because the title is part of
 every chunk. `force=True` re-ingests anyway, for example after changing chunking settings.

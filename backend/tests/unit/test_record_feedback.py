@@ -374,11 +374,23 @@ async def test_votes_do_not_approve_an_answer_whose_source_has_changed() -> None
     new = await passage(world, "new")
     await world.vote("u3", message=answer("Within 14 days [1].", citations=new))
     item = world.verified
-    assert (item.answer, item.status, item.outdated) == (
-        "Within 14 days.",
-        ReviewStatus.APPROVED,
-        False,
-    )
+    assert (item.answer, item.outdated) == ("Within 14 days.", False)
+    assert item.status is ReviewStatus.PENDING  # u1 and u2 liked the text that is gone
+
+    await world.vote("u1", message=answer("Within 14 days [1].", citations=new))
+    assert world.verified.status is ReviewStatus.APPROVED
+
+
+async def test_dislikes_of_the_old_text_do_not_count_against_the_new_one() -> None:
+    world = World(threshold=2)
+    old = await passage(world, "old")
+    for user in ("u1", "u2"):
+        await world.vote(user, Rating.DOWN, message=answer("Within 7 days [1].", citations=old))
+    del world.documents.chunks["old"]
+    new = await passage(world, "new")
+    for user in ("u3", "u4"):
+        await world.vote(user, message=answer("Within 14 days [1].", citations=new))
+    assert world.verified.status is ReviewStatus.APPROVED
 
 
 async def test_a_new_lesson_from_an_old_answer_is_outdated(world: World) -> None:

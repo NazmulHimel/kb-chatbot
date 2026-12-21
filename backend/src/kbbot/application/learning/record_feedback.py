@@ -10,7 +10,8 @@ answers, by an admin or once enough different users agree:
   (0 turns automatic approval off).
 * While an item is pending it follows the newest up-voted answer, so an answer from before a
   policy change is not the one that gets approved. If the passages that answer cites have
-  changed since, the item is ``outdated`` and votes do not approve it.
+  changed since, the item is ``outdated`` and votes do not approve it. Votes on such an answer
+  do not count for (or against) a newer text either.
 * Items that are approved, rejected or edited by an admin are settled: votes only update their
   count.
 """
@@ -111,7 +112,7 @@ class RecordFeedback:
 
     async def _learn(self, lesson: Lesson, rating: Rating) -> None:
         votes = await self._feedback.list_for_knowledge(lesson.tenant_id, lesson.id)
-        ups, downs = count_votes(votes)
+        ups, _ = count_votes(votes)
         stored = await self._library.get(lesson.tenant_id, lesson.kind, lesson.id)
         if stored is None:
             if rating is Rating.DOWN or await self._already_known(lesson):
@@ -131,9 +132,11 @@ class RecordFeedback:
             and not item.edited
             and not (isinstance(item, VerifiedAnswer) and item.outdated)
             and rating is Rating.UP
-            and 0 < self._threshold <= ups - downs
+            and self._threshold > 0
         ):
-            await self._library.approve(item)
+            ups, downs = count_votes(await self._current(lesson, votes))
+            if ups - downs >= self._threshold:
+                await self._library.approve(item)
 
     async def _newest_liked(self, votes: Sequence[Feedback], lesson: Lesson) -> Lesson | None:
         """The lesson of the newest answer that somebody still likes, or None.
@@ -152,6 +155,17 @@ class RecordFeedback:
         cited = set(lesson.chunk_ids)
         found = await self._documents.get_chunks(lesson.tenant_id, sorted(cited))
         return len(found) < len(cited)
+
+    async def _current(self, lesson: Lesson, votes: Sequence[Feedback]) -> Sequence[Feedback]:
+        """The votes on answers whose cited passages are still there, unchanged."""
+        if lesson.kind is KnowledgeKind.SQL_EXAMPLE:
+            return votes
+        ids = sorted({v.message_id for v in votes})
+        messages = await self._conversations.get_messages(lesson.tenant_id, ids)
+        cited = {m.id: {c.chunk_id for c in m.citations if c.chunk_id} for m in messages}
+        chunk_ids = sorted(set().union(*cited.values()))
+        found = {c.id for c in await self._documents.get_chunks(lesson.tenant_id, chunk_ids)}
+        return [v for v in votes if cited.get(v.message_id, set()) <= found]
 
     async def _already_known(self, lesson: Lesson) -> bool:
         """A hand-written example with the same question and query: no second copy."""

@@ -9,12 +9,15 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+import structlog
 from fastapi.testclient import TestClient
 
+from kbbot.application.learning.resync import Resync
 from kbbot.core import container as container_module
 from kbbot.core.config import JobSettings, Settings
 from kbbot.core.container import Container
 from kbbot.domain.models import KnowledgeKind
+from kbbot.infrastructure.jobs import scheduler as scheduler_module
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM, FakeWebFetcher
@@ -179,3 +182,23 @@ def test_the_schedule_runs_in_the_app(
 
 def test_no_schedule_when_it_is_turned_off(client: TestClient) -> None:
     assert not container_of(client).scheduler._scheduler.running
+
+
+def test_the_schedule_waits_for_the_migrations(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fail(self: Resync) -> None:
+        raise AssertionError("the database is not ready")
+
+    monkeypatch.setattr(Resync, "all_urls", fail)
+    monkeypatch.setattr(Resync, "all_schemas", fail)
+    log = structlog.testing.CapturingLogger()
+    monkeypatch.setattr(container_module, "log", log)
+    monkeypatch.setattr(scheduler_module, "log", log)
+    settings = settings.model_copy(update={"jobs": JobSettings(scheduler_enabled=True)})
+    with TestClient(create_app(settings)) as client:
+        for job in container_of(client).scheduler._scheduler.get_jobs():
+            call(client, job.func)
+    events = [c.args[0] for c in log.calls]
+    assert events.count("schedule.skipped") == 2
+    assert "schedule.failed" not in events

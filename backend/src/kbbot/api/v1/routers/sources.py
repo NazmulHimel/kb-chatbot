@@ -1,4 +1,4 @@
-"""Add knowledge: upload a file or submit a URL. Ingestion runs as a background job."""
+"""Add knowledge (upload a file or submit a URL, ingested by a background job) or delete it."""
 
 from __future__ import annotations
 
@@ -68,3 +68,13 @@ async def list_sources(container: ContainerDep, tenant_id: TenantDep) -> SourceL
     sources = await container.documents.list_sources(tenant_id)
     sources.sort(key=lambda s: (s.updated_at, s.id), reverse=True)
     return SourceList(items=[SourceOut.of(s) for s in sources])
+
+
+@router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_source(source_id: str, container: ContainerDep, tenant_id: TenantDep) -> Response:
+    """Delete a source with its documents and its uploaded file (404 if unknown).
+
+    A web page is not fetched again. Answers learned from the documents go back to review.
+    """
+    await container.delete_source.execute(tenant_id, source_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

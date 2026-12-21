@@ -250,3 +250,30 @@ def test_unknown_job_is_404(api: TestClient) -> None:
     response = api.get("/api/v1/jobs/does-not-exist")
     assert response.status_code == 404
     assert response.json()["type"].endswith("not-found")
+
+
+def test_a_source_that_never_worked_can_be_deleted(two_tenants: TestClient) -> None:
+    client = two_tenants
+    source = client.post("/api/v1/sources/url", json={"url": URL}).json()["source"]
+    wait_for_jobs(client)  # HTTP 404: there is no document to delete
+    assert client.get("/api/v1/documents").json()["items"] == []
+    path = f"/api/v1/sources/{source['id']}"
+    assert client.delete(path, headers={"X-Tenant-ID": "acme"}).status_code == 404
+    assert client.delete(path).status_code == 204
+    assert client.get("/api/v1/sources").json()["items"] == []
+    assert client.delete(path).status_code == 404
+
+
+def test_deleting_a_source_deletes_its_document_and_file(api: TestClient) -> None:
+    client = api
+    upload(client)
+    wait_for_jobs(client)
+    container = container_of(client)
+    folder = container.settings.ingestion.upload_dir
+    assert [p for p in folder.rglob("*") if p.is_file()]
+    [source] = client.get("/api/v1/sources").json()["items"]
+    assert client.delete(f"/api/v1/sources/{source['id']}").status_code == 204
+    assert client.get("/api/v1/documents").json()["items"] == []
+    assert [p for p in folder.rglob("*") if p.is_file()] == []
+    ids = client.portal.call(container.vector_store.list_ids, "demo", KnowledgeKind.CHUNK)  # type: ignore[union-attr]
+    assert ids == []

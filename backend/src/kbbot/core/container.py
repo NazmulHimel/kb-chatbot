@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any, Literal
 
+import structlog
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from kbbot.application.chat.answer_question import AnswerQuestion
@@ -16,6 +17,7 @@ from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.chat.router import RouteQuestion
 from kbbot.application.ingestion.chunker import StructureAwareChunker
 from kbbot.application.ingestion.delete_document import DeleteDocument
+from kbbot.application.ingestion.delete_source import DeleteSource
 from kbbot.application.ingestion.faq import ImportFaqDocuments
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
@@ -89,6 +91,8 @@ from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
 from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 from kbbot.infrastructure.storage.local_files import LocalFileStore
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
+
+log = structlog.get_logger(__name__)
 
 ALEMBIC_DIR = BACKEND_DIR / "alembic"
 
@@ -285,6 +289,16 @@ class Container:
         )
 
     @property
+    def delete_source(self) -> DeleteSource:
+        """Delete a source with its documents and its stored file."""
+        return DeleteSource(
+            documents=self.documents,
+            files=self.files,
+            delete_document=self.delete_document,
+            locks=self.document_locks,
+        )
+
+    @property
     def submit_upload(self) -> SubmitUpload:
         """Accept an uploaded file and queue its ingestion."""
         return SubmitUpload(
@@ -408,11 +422,19 @@ class Container:
         """Re-sync every tenant's web pages and shop schema from now on."""
         jobs = self.settings.jobs
 
+        async def ready() -> bool:
+            db = await self.app_db_status()
+            if db != "ok":  # every job would fail
+                log.warning("schedule.skipped", db=db, hint="run: .\\tasks.ps1 migrate")
+            return db == "ok"
+
         async def urls() -> None:
-            await self.resync.all_urls()
+            if await ready():
+                await self.resync.all_urls()
 
         async def schemas() -> None:
-            await self.resync.all_schemas()
+            if await ready():
+                await self.resync.all_schemas()
 
         for name, work, interval in (
             ("resync_urls", urls, timedelta(minutes=jobs.url_resync_minutes)),
