@@ -6,7 +6,7 @@ both, and the fixed digits of the phone patterns list both forms.
 
 The patterns lean towards masking: a 13-19 digit run is treated as a card number whether or
 not it passes the Luhn check, because a log line loses little from an over-masked number.
-Dates, times, prices and order numbers (``ORD-100001``) are left alone.
+Dates, times, prices, order numbers (``ORD-100001``) and UUIDs are left alone.
 """
 
 from __future__ import annotations
@@ -27,12 +27,19 @@ _BD_PHONE = re.compile(
 )
 # Other international numbers must start with "+", so dates such as 2026-12-01 never match.
 _INTL_PHONE = re.compile(r"(?<![\w+])\+\d{1,3}[ -]?\(?\d{1,4}\)?(?:[ -]?\d){5,11}(?!\d)")
+# Our own ids can hold 13 digits in a row; masked, a log line could not be traced any more.
+_UUID = re.compile(r"(?<![\w-])([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])")
 
 
 def mask_pii(text: str) -> str:
     """``text`` with e-mail addresses, phone numbers and card numbers replaced by markers."""
     if not text:
         return text
+    parts = _UUID.split(text)  # the ids are at the odd places
+    return "".join(part if i % 2 else _mask(part) for i, part in enumerate(parts))
+
+
+def _mask(text: str) -> str:
     text = _EMAIL.sub(EMAIL_MASK, text)
     text = _BD_PHONE.sub(PHONE_MASK, text)  # before cards: 8801712345678 has 13 digits
     text = _INTL_PHONE.sub(PHONE_MASK, text)

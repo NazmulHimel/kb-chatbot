@@ -40,3 +40,17 @@ def test_personal_data_is_masked(text: str, expected: str) -> None:
 @pytest.mark.parametrize("text", KEPT)
 def test_other_numbers_are_kept(text: str) -> None:
     assert mask_pii(text) == text
+
+
+@pytest.mark.parametrize(
+    "identifier",
+    [
+        "01a2992f-c4b3-73c9-ad12-34567890123d",  # 13+ digits in a row, as in a card number
+        "01a2992f-1111-7222-8333-444455556666",
+        "aaaaaaaa-bbbb-7ccc-8ddd-e01712345678",  # ends like a phone number
+    ],
+)
+def test_ids_stay_readable(identifier: str) -> None:
+    path = f"/api/v1/conversations/{identifier}"
+    assert mask_pii(path) == path
+    assert mask_pii(f"{identifier} 4111-1111-1111-1111") == f"{identifier} [card]"
