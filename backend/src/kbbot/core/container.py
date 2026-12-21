@@ -31,7 +31,7 @@ from kbbot.application.sql.schema_catalog import (
 from kbbot.application.sql.validator import SQLValidator
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
-from kbbot.domain.models import IngestionJob
+from kbbot.domain.models import IngestionJob, RetrievedChunk
 from kbbot.domain.ports import (
     ChunkerPort,
     ClockPort,
@@ -315,6 +315,12 @@ class Container:
             return await self.index_schema.handle_job(job, payload)
 
         self.job_queue.register(INDEX_SCHEMA, index_schema)
+
+    async def warm_up(self) -> None:
+        """Load the local models by using them once; the first inference is slow as well."""
+        text = "warm up"
+        await self.embedder.embed_query(text)
+        await self.reranker.rerank(text, [RetrievedChunk(id=text, text=text, score=0.0)], 1)
 
     async def recover_jobs(self) -> None:
         """Fail jobs a previous process left unfinished and release their sources."""

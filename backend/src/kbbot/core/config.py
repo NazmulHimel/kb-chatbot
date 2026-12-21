@@ -77,6 +77,8 @@ class EmbeddingSettings(BaseModel):
     device: Literal["auto", "cpu", "cuda"] = "auto"
     batch_size: int = Field(default=16, gt=0)
     query_cache_size: int = Field(default=1024, ge=0)
+    # Load the local models in the background at startup, not with the first question.
+    preload: bool = True
 
 
 class RagSettings(BaseModel):
