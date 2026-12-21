@@ -35,6 +35,7 @@ from kbbot.domain.models import (
     Tenant,
     TextChunk,
     TokenUsage,
+    UsageCollector,
     VectorHit,
     VectorRecord,
     VerifiedAnswer,
@@ -113,10 +114,12 @@ class FakeLLM:
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        usage: UsageCollector | None = None,
     ) -> AsyncIterator[str]:
         text = self._next(messages)
         for i, word in enumerate(text.split(" ")):
             yield word if i == 0 else f" {word}"
+        self._spend(usage)
 
     async def complete_json(
         self,
@@ -124,8 +127,17 @@ class FakeLLM:
         schema: type[StructuredT],
         *,
         temperature: float | None = None,
+        usage: UsageCollector | None = None,
     ) -> StructuredT:
-        return schema.model_validate_json(self._next(messages))
+        answer = schema.model_validate_json(self._next(messages))
+        self._spend(usage)
+        return answer
+
+    @staticmethod
+    def _spend(usage: UsageCollector | None) -> None:
+        """Every call costs 10 prompt and 5 completion tokens."""
+        if usage is not None:
+            usage.add(TokenUsage(prompt_tokens=10, completion_tokens=5))
 
 
 class FailingLLM(FakeLLM):
@@ -141,6 +153,7 @@ class FailingLLM(FakeLLM):
         schema: type[StructuredT],
         *,
         temperature: float | None = None,
+        usage: UsageCollector | None = None,
     ) -> StructuredT:
         self.calls.append(list(messages))
         raise self.error

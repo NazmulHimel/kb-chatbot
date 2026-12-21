@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Sequence
 import structlog
 
 from kbbot.core.errors import LLMUnavailable, RateLimited
-from kbbot.domain.models import LLMMessage, LLMResult
+from kbbot.domain.models import LLMMessage, LLMResult, UsageCollector
 from kbbot.domain.ports import LLMPort, StructuredT
 
 _SWITCH_ON = (RateLimited, LLMUnavailable)
@@ -57,11 +57,12 @@ class FallbackLLM:
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        usage: UsageCollector | None = None,
     ) -> AsyncIterator[str]:
         started = False
         try:
             async for token in self._primary.stream(
-                messages, temperature=temperature, max_tokens=max_tokens
+                messages, temperature=temperature, max_tokens=max_tokens, usage=usage
             ):
                 started = True
                 yield token
@@ -70,7 +71,7 @@ class FallbackLLM:
                 raise
             self._switching(exc)
             async for token in self._secondary.stream(
-                messages, temperature=temperature, max_tokens=max_tokens
+                messages, temperature=temperature, max_tokens=max_tokens, usage=usage
             ):
                 yield token
 
@@ -80,9 +81,14 @@ class FallbackLLM:
         schema: type[StructuredT],
         *,
         temperature: float | None = None,
+        usage: UsageCollector | None = None,
     ) -> StructuredT:
         try:
-            return await self._primary.complete_json(messages, schema, temperature=temperature)
+            return await self._primary.complete_json(
+                messages, schema, temperature=temperature, usage=usage
+            )
         except _SWITCH_ON as exc:
             self._switching(exc)
-            return await self._secondary.complete_json(messages, schema, temperature=temperature)
+            return await self._secondary.complete_json(
+                messages, schema, temperature=temperature, usage=usage
+            )

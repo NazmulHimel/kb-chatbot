@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable, RateLimited
-from kbbot.domain.models import LLMMessage, LLMResult, TokenUsage
+from kbbot.domain.models import LLMMessage, LLMResult, TokenUsage, UsageCollector
 from kbbot.domain.ports import StructuredT
 from kbbot.prompts import render_prompt
 
@@ -159,6 +159,7 @@ class OpenAICompatibleLLM:
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        usage: UsageCollector | None = None,
     ) -> AsyncIterator[str]:
         started = time.perf_counter()
         # Only opening the stream is retried; a stream that breaks mid-way raises.
@@ -169,13 +170,14 @@ class OpenAICompatibleLLM:
                 temperature=self._temperature if temperature is None else temperature,
                 max_tokens=max_tokens,
                 stream=True,
+                stream_options={"include_usage": True},  # sent in a last, empty chunk
             )
         )
-        usage = TokenUsage()
+        spent = TokenUsage()
         try:
             async for chunk in stream:
                 if chunk.usage:
-                    usage = TokenUsage(
+                    spent = TokenUsage(
                         prompt_tokens=chunk.usage.prompt_tokens,
                         completion_tokens=chunk.usage.completion_tokens,
                     )
@@ -183,7 +185,9 @@ class OpenAICompatibleLLM:
                     yield chunk.choices[0].delta.content
         except openai.APIError as exc:
             raise LLMUnavailable(f"{self.provider} stream failed") from exc
-        self._log_usage(usage, started, kind="stream")
+        self._log_usage(spent, started, kind="stream")
+        if usage is not None:
+            usage.add(spent)
 
     async def complete_json(
         self,
@@ -191,12 +195,15 @@ class OpenAICompatibleLLM:
         schema: type[StructuredT],
         *,
         temperature: float | None = None,
+        usage: UsageCollector | None = None,
     ) -> StructuredT:
         instruction = render_prompt(
             "json_output", schema=json.dumps(schema.model_json_schema(), ensure_ascii=False)
         )
         conversation = [LLMMessage("system", instruction), *messages]
         result = await self._complete(conversation, temperature=temperature, json_mode=True)
+        if usage is not None:
+            usage.add(result.usage)
         try:
             return schema.model_validate_json(_strip_fences(result.text))
         except ValidationError as first_error:
@@ -204,6 +211,8 @@ class OpenAICompatibleLLM:
             repair = render_prompt("json_repair", errors=str(first_error))
             conversation += [LLMMessage("assistant", result.text), LLMMessage("user", repair)]
         retry = await self._complete(conversation, temperature=temperature, json_mode=True)
+        if usage is not None:
+            usage.add(retry.usage)
         try:
             return schema.model_validate_json(_strip_fences(retry.text))
         except ValidationError as exc:

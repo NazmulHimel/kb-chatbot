@@ -288,6 +288,25 @@ Decisions the user made:
   - The use case yields domain events: `Meta`, `Token`, `Citations`, `SqlBlock`, `Done`, `Error`.
   - It persists the user message and the assistant message. Assistant metadata: route, language, standalone_question, chunk_ids, sql, row_count, `answered` flag, step timings, token usage.
   - Empty retrieval gets a deterministic "I don't know" without calling the LLM.
+
+  ✅ *Done, with these additions:*
+  - **Fixes from the 9.3 check:** see 9.3 (`12bbb9b`).
+  - **API:** `AnswerQuestion.execute(tenant_id, question, conversation_id=None, user_id=None)` is an async generator of events (`application/chat/events.py`), available as `container.answer_question`. Order: `Meta`, `SqlBlock` if shop data is used, `Token`…, `Citations` if any are cited, `Done`. A failure after `Meta` ends with `Error` instead of `Done`; earlier ones (unknown conversation) are raised so the API can answer with a status code.
+  - **"I don't know":** vector search always returns something, so "no sources" rarely happens. The model answers `NO_ANSWER` when the sources do not help. The start of the stream is held back until it cannot be that marker, which is replaced by a fixed text in the user's language. Saved as `answered: false` for the gap report (10.3).
+  - **Shop data that cannot answer** (`SQLNotAnswerable`, or `UnsafeSQL`/`SQLExecutionFailed` after the repairs) falls back to the documents, which also softens a wrong route. `sql_error` records it.
+  - **Citations:** documents are numbered first, then the query result ("Shop database"). Only sources the answer really cites are returned and saved.
+  - **Saved:** the question before any model call; the answer before `Done`. Metadata: `route`, `route_reason`, `language`, `standalone_question`, `chunk_ids`, `from_verified`, `sql`, `row_count`, `sql_error`, `answered`, `model`, `timings_ms`, `usage` (tokens and number of calls of the whole turn), `error`. A stream that breaks keeps the part the user saw. If the client disconnects, only the question is kept.
+  - **For Prompt 10:** `metadata.sql` is the model's own SQL (`SQLAnswer.sql`), without the tenant filter, so it can become an `SQLExample`. Messages with `metadata.blocked` are refusals, not knowledge gaps.
+  - **Refused questions** get their reply as the answer (`Meta.route` is None), are saved with `blocked`, and are left out of the rewriter's history.
+  - **Conversations of another user** (`user_id` set and different) are "not found", like those of another tenant.
+  - **Token usage:** `LLMPort.stream` and `complete_json` take a `UsageCollector`, so rewriting, routing and SQL calls count too, not only the answer.
+  - **Prompts:** `answer.v1`, `answer_input.v1`, `chitchat.v1`. The model sees at most 50 rows of a result; the event carries them all (up to `sql.row_limit`).
+  - **Tried with the real model** (made-up policy texts, the seeded shop), which led to three fixes:
+    - gpt-oss cites as `【1】` and writes `ORD‑100001` with a non-breaking hyphen, which would match no order when copied into a follow-up. `chat/text.py::plain` turns both into plain text in answers and in rewritten questions.
+    - For "Can I still cancel ORD-100001?" the SQL model made up its own rule (`can_cancel = No`). `sql_generate.v1` now asks for facts (status, dates), and the answer applies the documented policy.
+    - Model errors no longer name the provider to the customer ("The assistant is busy right now…", in their language).
+    - Result: policy, unknown, hybrid, follow-up and Bangla questions were answered correctly in 1–3.2 s, including the Bangla follow-up "আর তার আগের মাসে?"; both Bangla counts match the database.
+  - **Tests:** 32 unit tests and 2 integration tests through the real container (tenant scoping, saved metadata and citations, history). Seven behaviours were each broken on purpose, and tests failed every time.
 - 9.5 API:
   - `api/sse.py` (event serialiser + `StreamingResponse`, no new dependency).
   - `POST /chat` (body: question, conversation_id?).

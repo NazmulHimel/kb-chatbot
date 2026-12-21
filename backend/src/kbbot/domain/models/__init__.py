@@ -4,7 +4,7 @@ from kbbot.domain.models.common import KnowledgeKind, Metadata, ReviewStatus, fr
 from kbbot.domain.models.conversation import Citation, Conversation, Message, Role
 from kbbot.domain.models.document import Chunk, Document, RetrievedChunk
 from kbbot.domain.models.learning import Feedback, Rating, SQLExample, VerifiedAnswer
-from kbbot.domain.models.llm import LLMMessage, LLMResult, LLMRole, TokenUsage
+from kbbot.domain.models.llm import LLMMessage, LLMResult, LLMRole, TokenUsage, UsageCollector
 from kbbot.domain.models.parsing import FetchedResource, ParsedDocument, TextChunk
 from kbbot.domain.models.routing import Language, Route, RouteDecision
 from kbbot.domain.models.source import (
@@ -61,6 +61,7 @@ __all__ = [
     "Tenant",
     "TextChunk",
     "TokenUsage",
+    "UsageCollector",
     "VectorHit",
     "VectorRecord",
     "VerifiedAnswer",

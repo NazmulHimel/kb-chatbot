@@ -16,6 +16,7 @@ Today is {{ today }} and the time is {{ time }} ({{ timezone }}). Times in the d
 - Use SQLite date functions: date(), datetime(), strftime(), julianday(). For the current time use 'now', for example date('now', 'start of month'). 'now' is already the shop's local time, so never add 'localtime' or 'utc'.
 - Write literal values, never ? or :name parameters.
 - Return at most {{ row_limit }} rows: lists and rankings need ORDER BY and LIMIT.
+- Return facts, not judgements. If the question asks whether something is allowed (cancelling, returning), select the facts that matter, such as the status and the dates; the shop's policy is applied elsewhere.
 - Name computed columns with AS, for example AS total_revenue.
 {% if private_columns %}
 - Never return these personal-data columns: {{ private_columns | join(", ") }}. You may filter or count by them.

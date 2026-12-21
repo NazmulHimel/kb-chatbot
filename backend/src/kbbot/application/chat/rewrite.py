@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from kbbot.core.errors import LLM_ERRORS
 from kbbot.core.logging import log_step
-from kbbot.domain.models import LLMMessage, Message, Role
+from kbbot.domain.models import LLMMessage, Message, Role, UsageCollector
 from kbbot.domain.ports import LLMPort
 from kbbot.prompts import render_prompt
 
@@ -63,7 +63,9 @@ class RewriteQuestion:
         self._llm = llm
         self._history_messages = history_messages
 
-    async def execute(self, question: str, history: Sequence[Message]) -> RewrittenQuestion:
+    async def execute(
+        self, question: str, history: Sequence[Message], *, usage: UsageCollector | None = None
+    ) -> RewrittenQuestion:
         """``history`` is the conversation before ``question``, oldest first."""
         original = question.strip()
         lines = self._lines(history)
@@ -77,7 +79,7 @@ class RewriteQuestion:
         try:
             with log_step("chat.rewrite", history=len(lines)):
                 result = await self._llm.complete_json(
-                    messages, StandaloneQuestion, temperature=0.0
+                    messages, StandaloneQuestion, temperature=0.0, usage=usage
                 )
         except LLM_ERRORS as exc:
             log.warning("chat.rewrite_failed", error=type(exc).__name__)

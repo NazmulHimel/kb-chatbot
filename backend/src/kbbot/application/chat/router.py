@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 from kbbot.application.chat.text import fold, fold_pattern
 from kbbot.core.errors import LLM_ERRORS
 from kbbot.core.logging import log_step
-from kbbot.domain.models import Language, LLMMessage, Route, RouteDecision
+from kbbot.domain.models import Language, LLMMessage, Route, RouteDecision, UsageCollector
 from kbbot.domain.ports import LLMPort
 from kbbot.prompts import render_prompt
 
@@ -118,24 +118,30 @@ class RouteQuestion:
     def __init__(self, *, llm: LLMPort) -> None:
         self._llm = llm
 
-    async def execute(self, question: str, *, language: Language) -> RouteDecision:
+    async def execute(
+        self, question: str, *, language: Language, usage: UsageCollector | None = None
+    ) -> RouteDecision:
         """``language`` is that of the user's original message; it is passed through."""
         if match := route_by_rule(question):
             route, rule = match
             decision = RouteDecision(route=route, reason=f"rule: {rule}", language=language)
         else:
-            decision = await self._ask(question.strip(), language)
+            decision = await self._ask(question.strip(), language, usage)
         log.info("chat.route", route=str(decision.route), by_rule=match is not None)
         return decision
 
-    async def _ask(self, question: str, language: Language) -> RouteDecision:
+    async def _ask(
+        self, question: str, language: Language, usage: UsageCollector | None
+    ) -> RouteDecision:
         messages = [
             LLMMessage("system", render_prompt("route")),
             LLMMessage("user", render_prompt("route_input", question=question)),
         ]
         try:
             with log_step("chat.route_model"):
-                choice = await self._llm.complete_json(messages, RouteChoice, temperature=0.0)
+                choice = await self._llm.complete_json(
+                    messages, RouteChoice, temperature=0.0, usage=usage
+                )
         except LLM_ERRORS as exc:
             log.warning("chat.route_failed", error=type(exc).__name__)
             reason = f"fallback: {type(exc).__name__}"

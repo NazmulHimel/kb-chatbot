@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from kbbot.application.chat.answer_question import AnswerQuestion
 from kbbot.application.chat.guardrails import Guardrails
 from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.chat.router import RouteQuestion
@@ -145,6 +146,22 @@ class Container:
     def route_question(self) -> RouteQuestion:
         """Documents, shop data, both, or small talk: keyword rules, then the model."""
         return RouteQuestion(llm=self.llm)
+
+    @property
+    def answer_question(self) -> AnswerQuestion:
+        """The chat pipeline: one message in, a stream of events out."""
+        chat = self.settings.chat
+        return AnswerQuestion(
+            guardrails=self.guardrails,
+            rewrite=self.rewrite_question,
+            route=self.route_question,
+            retrieve=self.retrieve,
+            generate_sql=self.generate_sql,
+            llm=self.llm,
+            conversations=self.conversations,
+            history_messages=chat.history_messages,
+            max_answer_tokens=chat.max_answer_tokens,
+        )
 
     @property
     def ingest_document(self) -> IngestDocument:

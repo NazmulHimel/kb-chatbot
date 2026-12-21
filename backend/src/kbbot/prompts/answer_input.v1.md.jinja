@@ -1,0 +1,9 @@
+{% for source in sources %}
+<source number="{{ source.index }}" title="{{ source.title }}">
+{{ source.text }}
+</source>
+
+{% endfor %}
+<question>
+{{ question }}
+</question>

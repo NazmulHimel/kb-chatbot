@@ -4,7 +4,7 @@ import pytest
 from pydantic import BaseModel
 
 from kbbot.core.errors import LLMUnavailable, RateLimited, ValidationFailed
-from kbbot.domain.models import LLMMessage, LLMResult
+from kbbot.domain.models import LLMMessage, LLMResult, UsageCollector
 from kbbot.domain.ports import StructuredT
 from kbbot.infrastructure.llm.fallback import FallbackLLM
 from tests.fakes import FakeLLM
@@ -42,6 +42,7 @@ class FailingLLM:
         *,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        usage: UsageCollector | None = None,
     ) -> AsyncIterator[str]:
         for token in self.tokens:
             yield token
@@ -53,6 +54,7 @@ class FailingLLM:
         schema: type[StructuredT],
         *,
         temperature: float | None = None,
+        usage: UsageCollector | None = None,
     ) -> StructuredT:
         raise self.error
 
@@ -96,3 +98,11 @@ async def test_no_switch_after_stream_started() -> None:
         await consume()
     assert received == ["partial "]
     assert secondary.calls == []
+
+
+async def test_usage_is_passed_to_whichever_model_answers() -> None:
+    usage = UsageCollector()
+    llm = FallbackLLM(FailingLLM(RateLimited("429")), FakeLLM(["hello", '{"value": "x"}']))
+    assert [t async for t in llm.stream(PROMPT, usage=usage)] == ["hello"]
+    await llm.complete_json(PROMPT, Answer, usage=usage)
+    assert usage.calls == 2

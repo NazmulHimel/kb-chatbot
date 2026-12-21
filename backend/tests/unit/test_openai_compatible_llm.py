@@ -9,7 +9,7 @@ import respx
 from pydantic import BaseModel
 
 from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable, RateLimited
-from kbbot.domain.models import LLMMessage
+from kbbot.domain.models import LLMMessage, UsageCollector
 from kbbot.infrastructure.llm.openai_compatible import OpenAICompatibleLLM
 
 BASE = "https://llm.test/openai/v1"
@@ -45,7 +45,7 @@ def completion(
     }
 
 
-def sse(*tokens: str) -> bytes:
+def sse(*tokens: str, usage: tuple[int, int] | None = None) -> bytes:
     events = []
     for token in tokens:
         chunk = {
@@ -56,6 +56,10 @@ def sse(*tokens: str) -> bytes:
             "choices": [{"index": 0, "delta": {"content": token}, "finish_reason": None}],
         }
         events.append(f"data: {json.dumps(chunk)}\n\n")
+    if usage:  # the last chunk of a stream with include_usage: no choices
+        counts = {"prompt_tokens": usage[0], "completion_tokens": usage[1], "total_tokens": 0}
+        last = {"id": "1", "object": "chat.completion.chunk", "created": 1, "model": "m"}
+        events.append(f"data: {json.dumps({**last, 'choices': [], 'usage': counts})}\n\n")
     events.append("data: [DONE]\n\n")
     return "".join(events).encode()
 
@@ -147,6 +151,31 @@ async def test_stream_yields_tokens(llm: OpenAICompatibleLLM) -> None:
 
     assert tokens == ["Your ", "order ", "ships today."]
     assert json.loads(route.calls.last.request.content)["stream"] is True
+
+
+@respx.mock
+async def test_usage_of_streams_and_structured_calls_is_collected(
+    llm: OpenAICompatibleLLM,
+) -> None:
+    route = respx.post(URL).mock(
+        side_effect=[
+            httpx.Response(
+                200,
+                content=sse("hi", usage=(20, 3)),
+                headers={"content-type": "text/event-stream"},
+            ),
+            httpx.Response(200, json=completion("not json")),  # repaired: both calls count
+            httpx.Response(200, json=completion('{"route": "sql", "language": "bn"}')),
+        ]
+    )
+    usage = UsageCollector()
+    assert [t async for t in llm.stream(PROMPT, usage=usage)] == ["hi"]
+    sent = json.loads(route.calls.last.request.content)
+    assert sent["stream_options"] == {"include_usage": True}
+    assert (usage.prompt_tokens, usage.completion_tokens, usage.calls) == (20, 3, 1)
+
+    await llm.complete_json(PROMPT, Decision, usage=usage)
+    assert (usage.prompt_tokens, usage.completion_tokens, usage.calls) == (42, 17, 3)
 
 
 @respx.mock

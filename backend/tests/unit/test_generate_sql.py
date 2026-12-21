@@ -165,6 +165,7 @@ async def test_runs_the_validated_query_for_the_tenant(world: World) -> None:
     assert result.attempts == 1
     assert result.result == ROWS
     assert result.query.validated
+    assert result.sql == "SELECT COUNT(*) AS n FROM orders WHERE status = 'delivered'"
     assert result.query.tables == ("orders",)
     assert result.query.reasoning == "Counts orders."
     [executed] = world.shop.executed

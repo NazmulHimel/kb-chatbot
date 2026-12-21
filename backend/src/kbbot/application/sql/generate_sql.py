@@ -48,6 +48,7 @@ from kbbot.domain.models import (
     SQLQuery,
     SQLResult,
     TableSchema,
+    UsageCollector,
     VectorHit,
 )
 from kbbot.domain.ports import (
@@ -96,8 +97,13 @@ class SQLContext:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SQLAnswer:
-    """The query that ran (validated, with its parameters and the model's reasoning)."""
+    """The query that ran (validated, with its parameters and the model's reasoning).
 
+    ``sql`` is the model's own query, without the tenant filter: the text to show to users
+    and to keep as a few-shot example. ``query.sql`` is what was executed.
+    """
+
+    sql: str
     query: SQLQuery
     result: SQLResult
     attempts: int
@@ -144,7 +150,9 @@ class GenerateSQL:
         self._max_retries = max_retries
         self._timeout_s = timeout_s
 
-    async def execute(self, tenant_id: str, question: str) -> SQLAnswer:
+    async def execute(
+        self, tenant_id: str, question: str, *, usage: UsageCollector | None = None
+    ) -> SQLAnswer:
         """Raises :class:`SQLNotAnswerable`, or the last :class:`UnsafeSQL` /
         :class:`SQLExecutionFailed` once the repairs are used up."""
         question = question.strip()
@@ -165,7 +173,9 @@ class GenerateSQL:
         while True:
             attempt += 1
             with log_step("sql.generate", attempt=attempt):
-                draft = await self._llm.complete_json(messages, GeneratedSQL, temperature=0.0)
+                draft = await self._llm.complete_json(
+                    messages, GeneratedSQL, temperature=0.0, usage=usage
+                )
             if not draft.sql.strip():
                 log.info("sql.not_answerable", attempt=attempt)
                 raise SQLNotAnswerable(draft.reasoning.strip() or NOT_ANSWERABLE)
@@ -195,7 +205,13 @@ class GenerateSQL:
                 truncated=result.truncated,
             )
             query = replace(query, reasoning=draft.reasoning.strip() or None)
-            return SQLAnswer(query=query, result=result, attempts=attempt, context=context)
+            return SQLAnswer(
+                sql=draft.sql.strip(),
+                query=query,
+                result=result,
+                attempts=attempt,
+                context=context,
+            )
 
     # ------------------------------------------------------------------ context
 

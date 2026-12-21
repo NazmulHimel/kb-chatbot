@@ -36,3 +36,18 @@ class LLMResult:
     text: str
     model: str
     usage: TokenUsage = TokenUsage()
+
+
+@dataclass(slots=True)
+class UsageCollector:
+    """Adds up the tokens of several model calls (one chat turn). Mutable on purpose: calls
+    that return only their content (streams, structured output) report their usage here."""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    calls: int = 0
+
+    def add(self, usage: TokenUsage) -> None:
+        self.prompt_tokens += usage.prompt_tokens
+        self.completion_tokens += usage.completion_tokens
+        self.calls += 1
