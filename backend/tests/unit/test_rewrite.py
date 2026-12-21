@@ -1,13 +1,11 @@
 import json
-from collections.abc import Sequence
 
 import pytest
 
 from kbbot.application.chat.rewrite import MAX_HISTORY_CHARS, RewriteQuestion
 from kbbot.core.errors import LLMOutputInvalid, LLMUnavailable, RateLimited
-from kbbot.domain.models import LLMMessage, Message, Role
-from kbbot.domain.ports import StructuredT
-from tests.fakes import FakeLLM
+from kbbot.domain.models import Message, Role
+from tests.fakes import FailingLLM, FakeLLM
 
 
 def msg(role: Role, content: str) -> Message:
@@ -22,22 +20,6 @@ HISTORY = [
 
 def standalone(text: str) -> str:
     return json.dumps({"question": text})
-
-
-class FailingLLM(FakeLLM):
-    def __init__(self, error: Exception) -> None:
-        super().__init__()
-        self.error = error
-
-    async def complete_json(
-        self,
-        messages: Sequence[LLMMessage],
-        schema: type[StructuredT],
-        *,
-        temperature: float | None = None,
-    ) -> StructuredT:
-        self.calls.append(list(messages))
-        raise self.error
 
 
 async def test_a_first_question_is_used_without_a_model_call() -> None:

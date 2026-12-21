@@ -2,8 +2,9 @@ import pytest
 from structlog.testing import CapturedCall, CapturingLogger
 
 from kbbot.application.chat import guardrails as guardrails_module
-from kbbot.application.chat.guardrails import GuardrailReason, Guardrails, fold, injection_rule
+from kbbot.application.chat.guardrails import GuardrailReason, Guardrails, injection_rule
 from kbbot.application.chat.language import detect_language
+from kbbot.application.chat.text import fold, fold_pattern
 from kbbot.domain.models import Language
 
 
@@ -174,6 +175,6 @@ def test_detect_language(text: str, language: Language) -> None:
 
 def test_rules_typed_with_composed_letters_still_match() -> None:
     # A rule written with য় as one code point must match folded (decomposed) input.
-    rule = guardrails_module._rule("নি\u09dfম")
+    rule = fold_pattern("নি\u09dfম")
     assert rule.search(fold("তোমার নি\u09dfম"))
     assert rule.search(fold("তোমার নি\u09af\u09bcম"))

@@ -267,6 +267,21 @@ Decisions the user made:
   - **Best effort:** a model error (`core.errors.LLM_ERRORS`: unavailable, rate limited, invalid output), an empty rewrite, or one more than 500 characters longer than the question all fall back to the original question with a warning. `rewritten` is False when only whitespace changed.
   - **Tests:** first question, unusable history, the exact prompt, the history cap and cut, unchanged and Bangla rewrites, every model error, empty and runaway rewrites, and the 500-character allowance. Removing the history cap, the fallback or the length check makes tests fail.
 - 9.3 `application/chat/router.py`: keyword pre-checks first (order-id regex, "how many", "top", "total", "কত", "কয়টি" → sql; greetings → chitchat; Bangla script → language bn). Otherwise `complete_json` → RouteDecision.
+
+  ✅ *Done, with these additions:*
+  - **Fix from the 9.2 check:** the rewriter did not catch `RateLimited`, so an HTTP 429 while rewriting failed the chat. `core.errors.LLM_ERRORS` now names every error an `LLMPort` call can raise, and both the rewriter and the router use it (`a6e9d96`).
+  - **API:** `RouteQuestion(llm).execute(question, language=...) -> RouteDecision(route, reason, language)`, available as `container.route_question`. `reason` says who decided: `rule: aggregate`, the model's own words, or `fallback: RateLimited`.
+  - **Language** is passed in by the caller (`GuardrailResult.language`, from the user's own words) and not asked of the model, because the question may be a rewrite.
+  - **Stricter keyword rules than planned:** "how many" or "কত" alone would send "How many days do I have to return an item?" to the database. A rule only fires when it is sure:
+    - `small_talk`: the whole message is a greeting, thanks or goodbye ("Hi, where is the store?" is not).
+    - `order_number`: `ORD-100001` alone or with status words. Cancelling, returning, refunding or changing an order goes to the model, because it needs the status and the policy.
+    - `aggregate`: a counting or ranking word **and** a shop entity ("How many branches are there?" goes to the model).
+    - The two data rules do not fire on policy or personal wording ("can I", "allowed", "free", "my", "নিয়ম", "লাগে") or several questions. Periods such as "last 90 days" are not policy wording.
+  - **Model:** `route.v1` describes the four routes and the shop tables. The question is quoted as data (`route_input.v1`). An order question without a number is `rag`, because the database cannot tell who is asking. When unsure it chooses `rag`.
+  - **Model errors** fall back to `rag`.
+  - **Shared folding:** `fold` and `fold_pattern` moved from the guardrails to `application/chat/text.py`.
+  - **Tests:** 17 questions settled by a rule without a model call, 30 with a misleading keyword left to the model, and no shop example (8.4) sent anywhere but `sql` by a rule (13 of 20 need no model call). Removing the policy check, the entity requirement, the period exception, the order-action check or the fallback makes tests fail.
+  - **Tried with the real model** (gpt-oss-120b on Groq, 12 questions in English, Bangla and Banglish): 10 routed by the model and 1 by a rule, all as expected, in about 0.4–0.8 s each after the first. The last call was rate limited and fell back to `rag`.
 - 9.4 `application/chat/answer_question.py`:
   - Flow: guardrails → load/create conversation → rewrite → route → retrieve and/or generate_sql (hybrid = both, concurrently) → prompt `answer.v1` (context only, "I don't know" in the user's language, `[n]` citations) → stream.
   - The use case yields domain events: `Meta`, `Token`, `Citations`, `SqlBlock`, `Done`, `Error`.

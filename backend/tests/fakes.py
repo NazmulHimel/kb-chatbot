@@ -128,6 +128,24 @@ class FakeLLM:
         return schema.model_validate_json(self._next(messages))
 
 
+class FailingLLM(FakeLLM):
+    """Raises ``error`` for every structured call."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+
+    async def complete_json(
+        self,
+        messages: Sequence[LLMMessage],
+        schema: type[StructuredT],
+        *,
+        temperature: float | None = None,
+    ) -> StructuredT:
+        self.calls.append(list(messages))
+        raise self.error
+
+
 class FakeEmbedder:
     """Deterministic hashed bag-of-words vectors: texts sharing words are similar."""
 

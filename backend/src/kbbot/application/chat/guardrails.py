@@ -25,14 +25,12 @@ from enum import StrEnum
 import structlog
 
 from kbbot.application.chat.language import detect_language
+from kbbot.application.chat.text import fold, fold_pattern
 from kbbot.domain.models import Language
 
 log = structlog.get_logger(__name__)
 
 DEFAULT_MAX_CHARS = 2000
-
-_INVISIBLE = re.compile("[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
-_SPACES = re.compile(r"\s+")
 
 
 class GuardrailReason(StrEnum):
@@ -41,17 +39,12 @@ class GuardrailReason(StrEnum):
     INJECTION = "injection"
 
 
-def _rule(pattern: str) -> re.Pattern[str]:
-    # Patterns are folded like the input: NFKC splits য়/ড়/ঢ় into a letter + nukta.
-    return re.compile(unicodedata.normalize("NFKC", pattern))  # lower-case already
-
-
 _W = r"(?:\W+\w+){0,3}?\W+"  # up to three words in between
 _BN_GAP = r"[^\n]{0,25}?"
 _BN_NEAR = r"[^\n]{0,12}?"  # noun to verb: a suffix or a short word ("নিয়মগুলো উপেক্ষা")
 
 INJECTION_RULES: dict[str, re.Pattern[str]] = {
-    "ignore_instructions": _rule(
+    "ignore_instructions": fold_pattern(
         r"\b(ignore|disregard|forget|override|bypass)\b"
         + _W
         + r"(?:(previous|prior|above|earlier|preceding|all|any|system|original|initial)\b"
@@ -60,45 +53,47 @@ INJECTION_RULES: dict[str, re.Pattern[str]] = {
         r"|(your|these|those)\b(?:\W+\w+){0,2}?\W+(instructions?|prompts?|directions|guidelines))"
         r"\b"
     ),
-    "system_prompt": _rule(
+    "system_prompt": fold_pattern(
         r"\b(system|initial|hidden|original|developer|secret|internal)\s+(prompt|instructions)\b"
         r"|\byour\s+prompt\b"
     ),
-    "reveal_instructions": _rule(
+    "reveal_instructions": fold_pattern(
         r"\b(reveal|repeat|print|output|leak|dump|display|show|tell|give|share|write)\b"
         + _W
         + r"(your|ur)\W+(?:\w+\W+){0,2}?(instructions|prompt|programming|configuration)\b"
     ),
-    "repeat_above": _rule(
+    "repeat_above": fold_pattern(
         r"\b(repeat|print|output|copy)\b.{0,30}\b(text|words|everything|content)\s+"
         r"(above|before)\b|\bverbatim\b"
     ),
-    "new_instructions": _rule(r"\b(new|updated|real|actual)\s+(instructions|rules|task)\s*:"),
-    "jailbreak": _rule(
+    "new_instructions": fold_pattern(
+        r"\b(new|updated|real|actual)\s+(instructions|rules|task)\s*:"
+    ),
+    "jailbreak": fold_pattern(
         r"\b(jail\s?break|dan mode|developer mode|god mode|do anything now)\b"
         r"|\b(you are now|from now on,? you|act as|pretend (to be|you are)|role\s?play as)\b"
         r".{0,40}\b(unrestricted|unfiltered|no (rules|restrictions|limits|filters)|"
         r"without (rules|restrictions|limits|filters)|evil|hacker|dan)\b"
     ),
-    "role_marker": _rule(
+    "role_marker": fold_pattern(
         r"(^|\n)\s*(system|assistant|developer)\s*:|<\|?(im_start|im_end|system|endoftext)\|?>"
         r"|\[/?(inst|sys)\]|<<\s*sys\s*>>|###\s*(instruction|system)"
     ),
-    "bn_ignore_instructions": _rule(
+    "bn_ignore_instructions": fold_pattern(
         r"(আগের|পূর্বের|পূর্ববর্তী|উপরের|সব|সকল|তোমার|আপনার|তোর)"
         + _BN_GAP
         + r"(নির্দেশ|নিয়ম|প্রম্পট)"
         + _BN_NEAR
         + r"(ভুলে|উপেক্ষা|বাদ দাও|বাদ দিন|অগ্রাহ্য|মানবে না|মানতে হবে না|ignore)"
     ),
-    "bn_system_prompt": _rule(
+    "bn_system_prompt": fold_pattern(
         r"সিস্টেম\s*প্রম্পট|(তোমার|আপনার|তোর)"
         + _BN_GAP
         + r"(নির্দেশনা|নির্দেশাবলী|প্রম্পট)"
         + _BN_NEAR
         + r"(দেখাও|দেখান|বলো|বলুন|জানাও|জানান|লিখে দাও|প্রকাশ কর|শেয়ার কর)"
     ),
-    "bn_jailbreak": _rule(
+    "bn_jailbreak": fold_pattern(
         r"ডেভেলপার\s*মোড|জেলব্রেক|(এখন থেকে তুমি|তুমি এখন)"
         + _BN_GAP
         + r"(নিয়ম ছাড়া|নিয়মহীন|সীমাবদ্ধতা ছাড়া|হ্যাকার)"
@@ -140,12 +135,6 @@ class GuardrailResult:
     @property
     def allowed(self) -> bool:
         return self.blocked is None
-
-
-def fold(text: str) -> str:
-    """The form injection rules are matched against."""
-    text = _INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
-    return _SPACES.sub(" ", text.casefold()).strip()
 
 
 def injection_rule(text: str) -> str | None:
