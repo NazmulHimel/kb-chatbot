@@ -112,9 +112,9 @@ class RecordFeedback:
         if stored is None:
             if rating is Rating.DOWN or await self._already_known(lesson):
                 return
-            item = _new_item(lesson, ups)
-        elif stored.status is ReviewStatus.PENDING and rating is Rating.UP:
-            item = _follow(stored, lesson, ups)
+            item = _new_item(await self._newest_liked(votes, lesson) or lesson, ups)
+        elif stored.status is ReviewStatus.PENDING:
+            item = _follow(stored, await self._newest_liked(votes, lesson), ups)
         else:
             item = replace(stored, approvals=ups)
         if item != stored:
@@ -125,6 +125,18 @@ class RecordFeedback:
             and 0 < self._threshold <= ups - downs
         ):
             await self._library.approve(item)
+
+    async def _newest_liked(self, votes: Sequence[Feedback], lesson: Lesson) -> Lesson | None:
+        """The lesson of the newest answer that somebody still likes, or None.
+
+        By the age of the answer, not of the vote: a late click on an old answer must not bring
+        its text back. Message ids are UUIDv7, so they sort by time.
+        """
+        liked = max((v.message_id for v in votes if v.rating is Rating.UP), default=None)
+        if liked is None or liked == lesson.message_id:
+            return lesson if liked else None
+        message = await self._conversations.get_message(lesson.tenant_id, liked)
+        return lesson_from(message) if message else None
 
     async def _already_known(self, lesson: Lesson) -> bool:
         """A hand-written example with the same question and query: no second copy."""
@@ -162,8 +174,10 @@ def _new_item(lesson: Lesson, approvals: int) -> LearnedItem:
     )
 
 
-def _follow(item: LearnedItem, lesson: Lesson, approvals: int) -> LearnedItem:
-    """The pending ``item`` with the text of the answer that was just up-voted."""
+def _follow(item: LearnedItem, lesson: Lesson | None, approvals: int) -> LearnedItem:
+    """The pending ``item`` with the text of ``lesson`` (unchanged without one)."""
+    if lesson is None or lesson.message_id == item.source_message_id:
+        return replace(item, approvals=approvals)
     now = utcnow()
     if isinstance(item, VerifiedAnswer):
         return replace(

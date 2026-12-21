@@ -245,6 +245,22 @@ async def test_a_pending_item_follows_the_newest_liked_answer(world: World) -> N
     assert world.verified.source_message_id == newest.message_id
 
 
+async def test_the_newest_answer_counts_not_the_newest_click(world: World) -> None:
+    old = await world.vote("u1", message=answer("Within 7 days [1]."))
+    new = await world.vote("u2", message=answer("Within 14 days [1]."))
+    await world.use_case.execute(TENANT, old.message_id, UP, user_id="u1", comment="yes!")
+    assert (world.verified.answer, world.verified.approvals) == ("Within 14 days.", 2)
+
+    # Nobody likes the new answer any more: back to the one that is still liked.
+    await world.use_case.execute(TENANT, new.message_id, DOWN, user_id="u2")
+    assert (world.verified.answer, world.verified.approvals) == ("Within 7 days.", 1)
+    assert world.verified.source_message_id == old.message_id
+
+    # An anonymous vote chooses the text too; it just does not count.
+    await world.vote(None, message=answer("Within 30 days [1]."))
+    assert (world.verified.answer, world.verified.approvals) == ("Within 30 days.", 1)
+
+
 @pytest.mark.parametrize("status", [ReviewStatus.APPROVED, ReviewStatus.REJECTED])
 async def test_votes_never_overrule_a_review(world: World, status: ReviewStatus) -> None:
     await world.vote("u1")
