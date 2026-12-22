@@ -137,7 +137,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 13.5, hardening, on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
 
-**Still open for the user (checked read-only on 2026-12-23, after 13.4):** `data/app.db` is at revision 0006 without a `users` table, so nobody can log in on the real data yet. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe -m alembic upgrade head` (0006 → 0008), then `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
+**Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), but it has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 
 Do not put the server on the internet before 13.5: there are no rate limits apart from failed logins, no security headers, and production does not yet refuse a missing token secret.
 
