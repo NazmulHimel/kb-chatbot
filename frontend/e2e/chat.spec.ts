@@ -3,13 +3,22 @@ import { join } from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
-// Since 13.2 the backend answers only logged-in callers. The chat page logs in from 13.3 and
-// the widget gets a visitor token with widget keys in 13.4; until then these cannot pass.
-test.fixme(() => true, "needs login in the frontend (13.3) and widget keys (13.4)");
-
 // The scripted model (backend/tests/e2e_server.py) answers every question with this, citing
 // the FAQ entry "Return item". A question with "in detail" gets a long, slow answer.
 const ANSWER = "You can return an item within 7 days of delivery";
+
+// The chat user that backend/tests/e2e_server.py creates in its fresh databases.
+const EMAIL = "e2e@example.com";
+const PASSWORD = "e2e only, not a secret";
+
+async function logIn(page: Page, path = "/chat") {
+  await page.goto(path);
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await page.getByLabel("E-mail").fill(EMAIL);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(new RegExp(`${path.replace(/[/]/g, "\\/")}$`));
+}
 
 async function ask(page: Page, question: string) {
   const box = page.getByRole("textbox", { name: "Your question" });
@@ -17,8 +26,39 @@ async function ask(page: Page, question: string) {
   await box.press("Enter");
 }
 
-test("asks a question and gets an answer with its source", async ({ page }) => {
+test("logs in, comes back to the page it was asked for, and logs out", async ({ page }) => {
+  await page.goto("/chat/0190a5b2-7c3d-4e5f-8a9b-0c1d2e3f4a5b");
+  await expect(page).toHaveURL(/\/login\?next=%2Fchat%2F0190a5b2-/);
+
+  await page.getByLabel("E-mail").fill(EMAIL);
+  await page.getByLabel("Password").fill("not the password");
+  await page.getByRole("button", { name: "Log in" }).click();
+  // Next.js has an alert of its own (the route announcer), so the text finds this one.
+  await expect(page.getByText("The e-mail address or password is not correct.")).toHaveRole(
+    "alert",
+  );
+
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/\/chat\/0190a5b2-7c3d-4e5f-8a9b-0c1d2e3f4a5b$/);
+  // Not this user's conversation (it does not exist): the page says so.
+  await expect(page.getByText("This conversation no longer exists.")).toBeVisible();
+  const cookies = await page.context().cookies();
+  expect(cookies.find((cookie) => cookie.name === "kbbot_access")?.httpOnly).toBe(true);
+  expect(await page.evaluate(() => document.cookie)).not.toContain("kbbot_access");
+
+  // A chat user is not an admin.
+  await page.goto("/admin");
+  await expect(page.getByText("This page needs an admin login.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/login$/);
   await page.goto("/chat");
+  await expect(page).toHaveURL(/\/login\?next=%2Fchat$/);
+});
+
+test("asks a question and gets an answer with its source", async ({ page }) => {
+  await logIn(page);
   await ask(page, "How can I return an item?");
 
   const main = page.getByRole("main");
@@ -34,7 +74,7 @@ test("asks a question and gets an answer with its source", async ({ page }) => {
 });
 
 test("stops an answer, and the conversation keeps what was written", async ({ page }) => {
-  await page.goto("/chat");
+  await logIn(page);
   await ask(page, "Explain returns in detail");
   const main = page.getByRole("main");
   await expect(main.getByText(/Part 3 of a long answer/)).toBeVisible();
@@ -51,7 +91,7 @@ test("stops an answer, and the conversation keeps what was written", async ({ pa
 });
 
 test("records a vote, which the reopened conversation still shows", async ({ page }) => {
-  await page.goto("/chat");
+  await logIn(page);
   await ask(page, "Which payment methods can I use?");
   const helpful = page.getByRole("button", { name: "Helpful", exact: true });
   await helpful.click();
@@ -75,7 +115,8 @@ test("records a vote, which the reopened conversation still shows", async ({ pag
   await expect(helpful).toHaveAttribute("aria-pressed", "true");
 });
 
-test("the widget on another site: asks, closes, and keeps the conversation for the next visit", async ({
+// Widget visitors are not logged in: they get a visitor token with widget keys (13.4).
+test.fixme("the widget on another site: asks, closes, and keeps the conversation for the next visit", async ({
   page,
   baseURL,
 }) => {

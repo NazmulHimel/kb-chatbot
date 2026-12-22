@@ -1,21 +1,27 @@
 import "server-only";
 
-import { WIDGET_VISITOR_HEADER } from "./api/identity";
+import { describe, type Login } from "./auth/backend";
+import { isCrossSite } from "./auth/origin";
+import {
+  endedSessionCookies,
+  expiredAccessCookie,
+  isSecure,
+  readSession,
+  sessionCookies,
+} from "./auth/session";
+import { backendUnavailable, crossSiteRefused, problem } from "./responses";
 
 /**
  * Forwards the browser's `/api/v1/...` calls to the FastAPI backend.
  *
  * The browser only talks to this site: no CORS, and the backend's address stays on the server.
- * This is the one place that says who is asking. Until login (step 13.3) that is the tenant
- * from the settings and a random visitor id kept in an `httpOnly` cookie; identity headers the
- * browser sends are dropped. The widget, whose iframe gets no cookies on other sites, sends
- * the id it keeps in its own storage instead (see `api/identity.ts`). Bodies pass through as streams in both directions, so uploads are
- * not held in memory and an answer reaches the browser piece by piece.
+ * This is the one place that says who is asking: the access token from the login cookie, as
+ * `Authorization`. Without one, the refresh cookie is swapped for a new pair first; the
+ * backend refuses the call if there is no login. Identity headers the browser sends are
+ * dropped, and changing requests from other sites are refused (CSRF). Bodies pass through as
+ * streams in both directions, so uploads are not held in memory and an answer reaches the
+ * browser piece by piece.
  */
-
-export const VISITOR_COOKIE = "kbbot_visitor";
-const VISITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const ONE_YEAR = 365 * 24 * 60 * 60;
 
 /** Everything else stays here: cookies, `Authorization`, `X-Tenant-ID`, `X-User-ID`, ... */
 const REQUEST_HEADERS = ["accept", "content-type", "x-request-id"];
@@ -27,39 +33,62 @@ const RESPONSE_HEADERS = [
   "x-accel-buffering",
   "x-request-id",
 ];
+/** They answer with tokens, which must not reach page scripts: `/api/auth/*` is the way in. */
+const TOKEN_ENDPOINTS = new Set(["login", "refresh", "logout"]);
 
 export interface ForwardOptions {
   /** The backend, without a slash at the end. */
   apiUrl: string;
-  tenant: string;
+  /** Swaps a refresh token for a new pair; shared between requests (`auth/shared-refresh.ts`). */
+  refresh: (refreshToken: string) => Promise<Login | null>;
   fetch?: typeof globalThis.fetch;
+  now?: () => Date;
 }
 
 /** Forwards `request` to `/api/v1/<path>` of the backend and passes its answer back. */
 export async function forward(
   request: Request,
   path: readonly string[],
-  { apiUrl, tenant, fetch = globalThis.fetch }: ForwardOptions,
+  { apiUrl, refresh, fetch = globalThis.fetch, now = () => new Date() }: ForwardOptions,
 ): Promise<Response> {
   // `..` would leave /api/v1 once the address is resolved. Next.js has decoded the segments.
   if (path.some((segment) => segment === "." || segment === "..")) {
     return problem(404, "not-found", "No such endpoint");
   }
+  if (path[0] === "auth" && TOKEN_ENDPOINTS.has(path[1] ?? "")) {
+    return problem(404, "not-found", "No such endpoint");
+  }
+  if (isCrossSite(request)) return crossSiteRefused();
+
   const incoming = new URL(request.url);
   const target = `${apiUrl}/api/v1/${path.map(encodeURIComponent).join("/")}${incoming.search}`;
+  const secure = isSecure(request);
+  const session = readSession(request.headers.get("cookie"));
 
-  const widgetVisitor = request.headers.get(WIDGET_VISITOR_HEADER);
-  const widget = widgetVisitor !== null && VISITOR_ID.test(widgetVisitor);
-  const visitor = widget
-    ? widgetVisitor
-    : readCookie(request.headers.get("cookie"), VISITOR_COOKIE);
-  const visitorId = visitor && VISITOR_ID.test(visitor) ? visitor : crypto.randomUUID();
+  let token = session.access;
+  const cookies: string[] = [];
+  if (!token && session.refresh) {
+    let login: Login | null;
+    try {
+      login = await refresh(session.refresh);
+    } catch (error) {
+      process.stderr.write(`Refreshing a login failed: ${describe(error)}\n`);
+      return backendUnavailable();
+    }
+    if (login) {
+      token = login.accessToken;
+      cookies.push(...sessionCookies(login, { secure, now: now() }));
+    } else {
+      cookies.push(...endedSessionCookies(secure));
+    }
+  }
 
-  const headers = new Headers({ "x-tenant-id": tenant, "x-user-id": visitorId });
+  const headers = new Headers();
   for (const name of REQUEST_HEADERS) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  if (token) headers.set("authorization", `Bearer ${token}`);
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   let upstream: Response;
@@ -77,7 +106,13 @@ export async function forward(
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     process.stderr.write(`Forwarding to ${target} failed: ${describe(error)}\n`);
-    return problem(502, "backend-unavailable", "The API server cannot be reached");
+    return backendUnavailable();
+  }
+
+  // The backend refused the token from the cookie (it was restarted with a new secret, or the
+  // user was deactivated): drop it, so the next request renews the login, or ends it.
+  if (upstream.status === 401 && session.access !== undefined && token === session.access) {
+    cookies.push(expiredAccessCookie(secure));
   }
 
   const responseHeaders = new Headers();
@@ -85,39 +120,10 @@ export async function forward(
     const value = upstream.headers.get(name);
     if (value !== null) responseHeaders.set(name, value);
   }
-  // Never for the widget: its id is valid, so it is kept as it is.
-  if (visitorId !== visitor) {
-    responseHeaders.append("set-cookie", visitorCookie(visitorId, incoming.protocol === "https:"));
-  }
+  for (const value of cookies) responseHeaders.append("set-cookie", value);
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers: responseHeaders,
   });
-}
-
-function readCookie(header: string | null, name: string): string | undefined {
-  for (const part of header?.split(";") ?? []) {
-    const [key, ...value] = part.trim().split("=");
-    if (key === name) return value.join("=");
-  }
-  return undefined;
-}
-
-function visitorCookie(id: string, secure: boolean): string {
-  const attributes = [`Path=/`, `Max-Age=${ONE_YEAR}`, "HttpOnly", "SameSite=Lax"];
-  if (secure) attributes.push("Secure");
-  return [`${VISITOR_COOKIE}=${id}`, ...attributes].join("; ");
-}
-
-function problem(status: number, code: string, detail: string): Response {
-  return Response.json(
-    { type: `urn:kbbot:problem:${code}`, status, detail },
-    { status, headers: { "content-type": "application/problem+json" } },
-  );
-}
-
-function describe(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  return error.cause instanceof Error ? `${error.message} (${error.cause.message})` : error.message;
 }

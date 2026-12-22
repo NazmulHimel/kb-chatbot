@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { readServerSentEvents } from "@/lib/sse";
 
-import { identityHeaders } from "./identity";
+import { identityHeaders, noticeResponse } from "./identity";
 import { apiError } from "./problem";
 import type { components } from "./schema";
 
@@ -94,6 +94,7 @@ export async function* streamChat(
     body: JSON.stringify(request),
     signal,
   });
+  noticeResponse(response);
   if (!response.ok) throw await apiError(response);
   if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
     await response.body?.cancel();

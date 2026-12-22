@@ -38,7 +38,7 @@ export default defineConfig({
     {
       command: `npm run build && npx next start -H 127.0.0.1 -p ${WEB_PORT}`,
       url: `http://127.0.0.1:${WEB_PORT}/chat`,
-      env: { KBBOT_API_URL: `http://127.0.0.1:${API_PORT}`, KBBOT_TENANT: "demo" },
+      env: { KBBOT_API_URL: `http://127.0.0.1:${API_PORT}` },
       timeout: 300_000,
       reuseExistingServer: false,
     },

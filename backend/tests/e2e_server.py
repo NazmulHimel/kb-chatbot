@@ -6,7 +6,8 @@ Playwright starts it by itself (``frontend/playwright.config.ts``).
 Everything is real except the models: the embedder hashes words (no download), there is no
 reranker, and the language model is scripted. The router always picks the documents; the
 answer cites the first source. A question with :data:`SLOW` in it gets a long answer that
-arrives slowly, so that it can be stopped. The FAQ has two entries (returns, payment).
+arrives slowly, so that it can be stopped. The FAQ has two entries (returns, payment). The
+browser tests log in as :data:`E2E_EMAIL`, a chat user of the ``demo`` shop.
 """
 
 from __future__ import annotations
@@ -36,13 +37,16 @@ from kbbot.core.config import (
 )
 from kbbot.core.container import Container
 from kbbot.core.errors import LLMUnavailable
-from kbbot.domain.models import LLMMessage, Route, UsageCollector
+from kbbot.domain.models import LLMMessage, Route, UsageCollector, UserRole
 from kbbot.domain.ports import StructuredT
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM
 from tests.helpers import migrate
 
 SLOW = "in detail"
+E2E_EMAIL = "e2e@example.com"
+# Only in the fresh databases of the browser tests; frontend/e2e/chat.spec.ts types it.
+E2E_PASSWORD = "e2e only, not a secret"
 ANSWER = "You can return an item within 7 days of delivery [1]."
 FAQ_ROWS = [
     {
@@ -112,7 +116,8 @@ def e2e_settings(folder: Path) -> Settings:
 
 
 def e2e_app(settings: Settings) -> FastAPI:
-    """The app, with fake models swapped in and the FAQ loaded before the first request."""
+    """The app, with fake models swapped in, and the FAQ and the user there before the first
+    request."""
     app = create_app(settings)
     lifespan = app.router.lifespan_context
 
@@ -125,6 +130,7 @@ def e2e_app(settings: Settings) -> FastAPI:
             await container.import_faq_documents.execute(
                 "demo", dataset="e2e", faqs=build_faq_documents(FAQ_ROWS)
             )
+            await container.create_user.execute("demo", E2E_EMAIL, E2E_PASSWORD, role=UserRole.USER)
             yield
 
     app.router.lifespan_context = with_fakes

@@ -8,11 +8,6 @@ const schema = z.object({
     .url({ protocol: /^https?$/ })
     .default("http://127.0.0.1:8000")
     .transform((url) => url.replace(/\/+$/, "")),
-  /** The shop this site belongs to, until login arrives (step 13.3). */
-  KBBOT_TENANT: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9_-]{0,35}$/, "must be 1-36 lowercase letters, digits, - or _")
-    .default("demo"),
 });
 
 export type Env = z.infer<typeof schema>;

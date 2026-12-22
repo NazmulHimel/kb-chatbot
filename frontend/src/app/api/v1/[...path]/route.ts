@@ -1,11 +1,14 @@
+import { authRouteDeps } from "@/lib/auth/server";
 import { env } from "@/lib/env";
 import { forward } from "@/lib/proxy";
 
 /** Every call of the browser to the API goes through here; see `lib/proxy.ts`. */
 async function handle(request: Request, { params }: RouteContext<"/api/v1/[...path]">) {
   const { path } = await params;
-  const { KBBOT_API_URL, KBBOT_TENANT } = env();
-  return forward(request, path, { apiUrl: KBBOT_API_URL, tenant: KBBOT_TENANT });
+  return forward(request, path, {
+    apiUrl: env().KBBOT_API_URL,
+    refresh: authRouteDeps().refresh,
+  });
 }
 
 export const GET = handle;

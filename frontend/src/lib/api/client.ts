@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch";
 
-import { identityHeaders } from "./identity";
+import { identityHeaders, noticeResponse } from "./identity";
 import { ApiError } from "./problem";
 import type { paths } from "./schema";
 
@@ -13,9 +13,11 @@ export const api = createClient<paths>({
   // `Request` needs a full address outside of browsers (tests); in the browser this is the site.
   baseUrl: globalThis.location?.origin ?? "",
   // Looked up at each call rather than once, so tests can replace it.
-  fetch: (request) => {
+  fetch: async (request) => {
     for (const [name, value] of Object.entries(identityHeaders())) request.headers.set(name, value);
-    return globalThis.fetch(request);
+    const response = await globalThis.fetch(request);
+    noticeResponse(response);
+    return response;
   },
 });
 

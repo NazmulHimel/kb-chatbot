@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { forward, VISITOR_COOKIE } from "./proxy";
+import type { Login } from "./auth/backend";
+import { forward } from "./proxy";
 
 const API = "http://backend.test:8000";
-const VISITOR = "0190a5b2-7c3d-4e5f-8a9b-0c1d2e3f4a5b";
+const NOW = new Date("2026-12-22T10:00:00Z");
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+const RENEWED: Login = {
+  accessToken: "access-2",
+  accessExpiresAt: new Date("2026-12-22T10:15:00Z"),
+  refreshToken: "refresh-2",
+  refreshExpiresAt: new Date("2027-01-05T10:00:00Z"),
+  user: { id: "u1", email: "ana@example.com", role: "user", tenant_id: "demo" },
+};
 
 function fakeBackend(response: () => Response = () => Response.json({ ok: true })) {
   return vi.fn<typeof fetch>(async () => response());
@@ -16,13 +25,21 @@ function sent(backend: ReturnType<typeof fakeBackend>) {
   return { url: String(url), init: init ?? {}, headers: new Headers(init?.headers) };
 }
 
-function call(path: string[], init: RequestInit & { url?: string } = {}, backend = fakeBackend()) {
+function call(
+  path: string[],
+  init: RequestInit & { url?: string } = {},
+  backend = fakeBackend(),
+  refresh = vi.fn<(token: string) => Promise<Login | null>>(async () => RENEWED),
+) {
   const request = new Request(init.url ?? `http://site.test/api/v1/${path.join("/")}`, init);
   return {
     backend,
-    response: forward(request, path, { apiUrl: API, tenant: "acme", fetch: backend }),
+    refresh,
+    response: forward(request, path, { apiUrl: API, refresh, fetch: backend, now: () => NOW }),
   };
 }
+
+const setCookies = (response: Response) => response.headers.getSetCookie();
 
 describe("forward", () => {
   it("calls the same endpoint of the backend, with the query", async () => {
@@ -55,8 +72,25 @@ describe("forward", () => {
     },
   );
 
-  it("says who is asking itself, and drops what the browser claims", async () => {
-    const { backend, response } = call(["chat"], {
+  it.each([["login"], ["refresh"], ["logout"]])(
+    "does not offer auth/%s, whose answer holds tokens",
+    async (endpoint) => {
+      const { backend, response } = call(["auth", endpoint], { method: "POST", body: "{}" });
+      expect((await response).status).toBe(404);
+      expect(backend).not.toHaveBeenCalled();
+    },
+  );
+
+  it("passes auth/me on, with the login", async () => {
+    const { backend, response } = call(["auth", "me"], {
+      headers: { cookie: "kbbot_access=access-1" },
+    });
+    expect((await response).status).toBe(200);
+    expect(sent(backend).headers.get("authorization")).toBe("Bearer access-1");
+  });
+
+  it("sends the access token from the cookie, and drops what the browser claims", async () => {
+    const { backend, refresh, response } = call(["chat"], {
       method: "POST",
       body: "{}",
       headers: {
@@ -65,65 +99,129 @@ describe("forward", () => {
         "x-request-id": "r1",
         "x-tenant-id": "other-shop",
         "x-user-id": "someone-else",
+        "x-kbbot-widget-visitor": "0190a5b2-0000-4e5f-8a9b-0c1d2e3f4a5b",
         authorization: "Bearer stolen",
-        cookie: `${VISITOR_COOKIE}=${VISITOR}; kbbot_language=bn`,
+        cookie: "kbbot_language=bn; kbbot_access=access-1; kbbot_refresh=refresh-1",
       },
     });
-    await response;
+    expect(setCookies(await response)).toEqual([]);
     expect(Object.fromEntries(sent(backend).headers)).toEqual({
       "content-type": "application/json",
       accept: "text/event-stream",
       "x-request-id": "r1",
-      "x-tenant-id": "acme",
-      "x-user-id": VISITOR,
+      authorization: "Bearer access-1",
     });
+    expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("gives a new visitor an id in an httpOnly cookie", async () => {
-    const { backend, response } = call(["conversations"]);
-    const cookie = (await response).headers.get("set-cookie") ?? "";
+  it("renews an expired login first and stores the new pair", async () => {
+    const { backend, refresh, response } = call(["conversations"], {
+      headers: { cookie: "kbbot_refresh=refresh-1" },
+    });
+    const answer = await response;
+    expect(refresh).toHaveBeenCalledWith("refresh-1");
+    expect(sent(backend).headers.get("authorization")).toBe("Bearer access-2");
+    expect(setCookies(answer)).toEqual([
+      "kbbot_access=access-2; Path=/; Max-Age=870; HttpOnly; SameSite=Lax",
+      "kbbot_refresh=refresh-2; Path=/; Max-Age=1209600; HttpOnly; SameSite=Lax",
+    ]);
+  });
 
-    const id = sent(backend).headers.get("x-user-id") ?? "";
-    expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(cookie).toBe(
-      `${VISITOR_COOKIE}=${id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`,
+  it("ends the login when the backend refuses the refresh token", async () => {
+    const { backend, response } = call(
+      ["conversations"],
+      { headers: { cookie: "kbbot_refresh=used" } },
+      fakeBackend(() => Response.json({}, { status: 401 })),
+      vi.fn(async () => null),
     );
+    const answer = await response;
+    expect(answer.status).toBe(401);
+    expect(sent(backend).headers.has("authorization")).toBe(false);
+    expect(setCookies(answer)).toEqual([
+      "kbbot_access=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+      "kbbot_refresh=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+    ]);
   });
 
-  it("keeps a known visitor, and replaces an id it did not hand out", async () => {
-    const known = call(["conversations"], { headers: { cookie: `${VISITOR_COOKIE}=${VISITOR}` } });
-    expect((await known.response).headers.has("set-cookie")).toBe(false);
-
-    const forged = call(["conversations"], { headers: { cookie: `${VISITOR_COOKIE}=admin` } });
-    expect(sent(forged.backend).headers.get("x-user-id")).not.toBe("admin");
-    expect((await forged.response).headers.get("set-cookie")).toMatch(
-      /^kbbot_visitor=[0-9a-f-]{36};/,
+  it("answers 502 when the refresh cannot reach the backend, and keeps the cookies", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const { backend, response } = call(
+      ["conversations"],
+      { headers: { cookie: "kbbot_refresh=refresh-1" } },
+      fakeBackend(),
+      vi.fn(async () => {
+        throw new Error("connect ECONNREFUSED");
+      }),
     );
+    const answer = await response;
+    expect(answer.status).toBe(502);
+    expect(setCookies(answer)).toEqual([]);
+    expect(backend).not.toHaveBeenCalled();
+    expect(String(stderr.mock.calls[0]?.[0])).toContain("ECONNREFUSED");
   });
 
-  it("takes the widget's own visitor id instead of the cookie, and sets no cookie", async () => {
-    const widget = "0190a5b2-0000-4e5f-8a9b-0c1d2e3f4a5b";
-    const { backend, response } = call(["chat"], {
-      method: "POST",
-      body: "{}",
-      headers: { "x-kbbot-widget-visitor": widget, cookie: `${VISITOR_COOKIE}=${VISITOR}` },
+  it("without any login, asks the backend anyway, which decides", async () => {
+    const { backend, refresh, response } = call(["health"]);
+    expect((await response).status).toBe(200);
+    expect(sent(backend).headers.has("authorization")).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("drops an access token the backend refuses, so the next call renews the login", async () => {
+    const { response } = call(
+      ["conversations"],
+      { headers: { cookie: "kbbot_access=old-secret; kbbot_refresh=refresh-1" } },
+      fakeBackend(() => Response.json({}, { status: 401 })),
+    );
+    expect(setCookies(await response)).toEqual([
+      "kbbot_access=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+    ]);
+  });
+
+  it("keeps a freshly renewed token even if the backend refuses the call", async () => {
+    const { response } = call(
+      ["conversations"],
+      { headers: { cookie: "kbbot_refresh=refresh-1" } },
+      fakeBackend(() => Response.json({}, { status: 401 })),
+    );
+    expect(setCookies(await response)).toHaveLength(2);
+    expect(setCookies(await response)[0]).toMatch(/^kbbot_access=access-2;/);
+  });
+
+  it("marks the cookies Secure on https", async () => {
+    const { response } = call(["conversations"], {
+      url: "https://site.test/api/v1/conversations",
+      headers: { cookie: "kbbot_refresh=refresh-1" },
     });
-    expect((await response).headers.has("set-cookie")).toBe(false);
-    expect(sent(backend).headers.get("x-user-id")).toBe(widget);
-    expect(sent(backend).headers.has("x-kbbot-widget-visitor")).toBe(false);
+    for (const value of setCookies(await response)) expect(value).toMatch(/; Secure$/);
   });
 
-  it("ignores a widget visitor id that is not one", async () => {
-    const { backend, response } = call(["conversations"], {
-      headers: { "x-kbbot-widget-visitor": "admin", cookie: `${VISITOR_COOKIE}=${VISITOR}` },
+  describe("requests from other sites", () => {
+    it.each([
+      ["another site", { "sec-fetch-site": "cross-site" }],
+      ["an old browser on another site", { origin: "http://evil.test", host: "site.test" }],
+    ])("refuses a changing request from %s", async (_name, headers) => {
+      const { backend, response } = call(["chat"], {
+        method: "POST",
+        body: "{}",
+        headers: { ...headers, cookie: "kbbot_access=access-1" },
+      });
+      const answer = await response;
+      expect(answer.status).toBe(403);
+      expect(await answer.json()).toMatchObject({ type: "urn:kbbot:problem:cross-site-request" });
+      expect(backend).not.toHaveBeenCalled();
     });
-    await response;
-    expect(sent(backend).headers.get("x-user-id")).toBe(VISITOR);
-  });
 
-  it("marks the cookie Secure on https", async () => {
-    const { response } = call(["conversations"], { url: "https://site.test/api/v1/conversations" });
-    expect((await response).headers.get("set-cookie")).toMatch(/; Secure$/);
+    it("lets reading requests and this site's own calls through", async () => {
+      const read = call(["conversations"], { headers: { "sec-fetch-site": "cross-site" } });
+      expect((await read.response).status).toBe(200);
+      const own = call(["chat"], {
+        method: "POST",
+        body: "{}",
+        headers: { "sec-fetch-site": "same-origin" },
+      });
+      expect((await own.response).status).toBe(200);
+    });
   });
 
   it("streams the request body, so an upload is not held in memory", async () => {
@@ -213,7 +311,7 @@ describe("forward", () => {
     );
     const { response } = call(
       ["chat"],
-      { method: "POST", body: "{}", headers: { cookie: `${VISITOR_COOKIE}=${VISITOR}` } },
+      { method: "POST", body: "{}", headers: { cookie: "kbbot_access=access-1" } },
       backend,
     );
     const answer = await response;

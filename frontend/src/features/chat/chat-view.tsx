@@ -8,6 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { UserMenu } from "@/features/auth/user-menu";
+import { onUnauthenticated } from "@/lib/api/identity";
+import { goToLogin } from "@/lib/auth/navigation";
 import { useTexts } from "@/lib/i18n/client";
 
 import { ChatPanel } from "./chat-panel";
@@ -17,16 +20,27 @@ import { useChat } from "./use-chat";
 const QUESTION_ID = "question";
 
 /**
- * The chat page: the visitor's conversations beside one of them. The address names the
+ * The chat page: the user's conversations beside one of them. The address names the
  * conversation (`/chat/<id>`); a new chat gets its address when the backend has saved the
- * first question.
+ * first question. When the backend says the login is gone, the page goes to the login page,
+ * which comes back here afterwards.
  */
-export function ChatView() {
+export function ChatView({ email }: { email: string }) {
   const texts = useTexts();
   const chat = useChat();
   const target = conversationIdOf(usePathname());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    let left = false;
+    onUnauthenticated(() => {
+      if (left) return;
+      left = true;
+      goToLogin();
+    });
+    return () => onUnauthenticated(null);
+  }, []);
 
   // The address decides which conversation is shown: a link, Back or a reload.
   const { show } = chat;
@@ -81,6 +95,7 @@ export function ChatView() {
           <h1 className="truncate font-semibold">{texts.app.name}</h1>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <LanguageSwitch />
+            <UserMenu email={email} />
             <Button asChild variant="outline" size="sm">
               <Link href="/chat" scroll={false} onClick={newChat}>
                 <SquarePenIcon aria-hidden />

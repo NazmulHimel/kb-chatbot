@@ -14,10 +14,15 @@ import { ChatView } from "./chat-view";
 vi.mock("next/navigation", () => import("../../../tests/next-navigation"));
 vi.mock("next/link", () => import("../../../tests/next-link"));
 
+const navigation = vi.hoisted(() => ({ goTo: vi.fn(), goToLogin: vi.fn() }));
+vi.mock("@/lib/auth/navigation", () => navigation);
+
 type Summary = components["schemas"]["ConversationSummary"];
 type Stored = components["schemas"]["MessageOut"];
 
 beforeEach(() => {
+  navigation.goTo.mockClear();
+  navigation.goToLogin.mockClear();
   window.history.replaceState(null, "", "/chat");
   document.cookie = "kbbot_language=; max-age=0; path=/";
 });
@@ -131,7 +136,7 @@ const SQL: ChatEvent = {
 function showChat() {
   render(
     <Providers language="en">
-      <ChatView />
+      <ChatView email="ana@example.com" />
     </Providers>,
   );
   return screen.getByRole("textbox", { name: "Your question" });
@@ -541,7 +546,7 @@ describe("ChatView conversations", () => {
     render(
       <StrictMode>
         <Providers language="en">
-          <ChatView />
+          <ChatView email="ana@example.com" />
         </Providers>
       </StrictMode>,
     );
@@ -770,5 +775,45 @@ describe("ChatView conversations", () => {
 
     expect(document.cookie).toContain("kbbot_language=bn");
     expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes to the login page, once, when the backend says the login is gone", async () => {
+    window.history.replaceState(null, "", "/chat/c1");
+    const calls = fakeBackend({
+      "GET /api/v1/conversations": () => problem(401, "unauthenticated"),
+      "GET /api/v1/conversations/c1": () => problem(401, "unauthenticated"),
+    });
+    showChat();
+
+    // Both refused: the list (which tries twice) and the conversation.
+    await waitFor(() => expect(calls.lists).toHaveLength(2), { timeout: 3000 });
+    await waitFor(() =>
+      expect(calls.map((call) => call.path)).toContain("/api/v1/conversations/c1"),
+    );
+    expect(navigation.goToLogin).toHaveBeenCalledOnce();
+  });
+
+  it("says who is logged in, and logs out", async () => {
+    const calls = fakeBackend({
+      "POST /api/auth/logout": () => new Response(null, { status: 204 }),
+    });
+    showChat();
+    const logOut = screen.getByRole("button", { name: "Log out" });
+    expect(logOut).toHaveAttribute("title", "Logged in as ana@example.com");
+
+    await userEvent.click(logOut);
+
+    await waitFor(() => expect(navigation.goTo).toHaveBeenCalledWith("/login"));
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toContain("POST /api/auth/logout");
+  });
+
+  it("stays when logging out fails, and says so", async () => {
+    fakeBackend({ "POST /api/auth/logout": () => problem(502, "backend-unavailable") });
+    showChat();
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+
+    expect(await screen.findByText("Logging out did not work. Please try again.")).toBeVisible();
+    expect(navigation.goTo).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeEnabled();
   });
 });

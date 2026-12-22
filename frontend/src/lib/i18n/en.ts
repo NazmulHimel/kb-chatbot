@@ -7,6 +7,39 @@ export const en = {
     close: "Close",
     notifications: "Notifications",
     language: "Language",
+    failed: "Something went wrong.",
+    tryAgain: "Try again",
+  },
+  auth: {
+    title: "Log in",
+    intro: "Log in with the e-mail address and password you were given.",
+    email: "E-mail",
+    password: "Password",
+    submit: "Log in",
+    submitting: "Logging in…",
+    errors: {
+      wrong: "The e-mail address or password is not correct.",
+      rateLimited: (seconds: number) => {
+        const minutes = Math.ceil(seconds / 60);
+        const wait =
+          seconds < 60
+            ? `${seconds} ${seconds === 1 ? "second" : "seconds"}`
+            : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+        return `Too many wrong attempts. Please try again in ${wait}.`;
+      },
+      unavailable: "The server is not answering right now. Please try again in a moment.",
+      offline: "The server cannot be reached. Check your connection and try again.",
+      generic: "Something went wrong. Please try again.",
+    },
+    signedInAs: (email: string) => `Logged in as ${email}`,
+    logOut: "Log out",
+    logOutFailed: "Logging out did not work. Please try again.",
+  },
+  admin: {
+    title: "Admin panel",
+    empty: "The tools for admins will appear here.",
+    needsAdmin: "This page needs an admin login.",
+    toChat: "Go to the chat",
   },
   chat: {
     title: "Chat",
