@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type Ref, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,20 +14,29 @@ import { useTexts } from "@/lib/i18n/client";
  */
 export function Composer({
   busy,
+  disabled = false,
   onAsk,
   onStop,
+  id: givenId,
+  inputRef,
 }: {
   busy: boolean;
+  /** Nothing can be sent, for example while a conversation is being opened. */
+  disabled?: boolean;
   onAsk: (question: string) => void;
   onStop: () => void;
+  /** The id of the text box, for a link that jumps to it. */
+  id?: string;
+  inputRef?: Ref<HTMLTextAreaElement>;
 }) {
   const texts = useTexts().chat;
-  const id = useId();
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const [text, setText] = useState("");
   const question = text.trim();
 
   function send() {
-    if (!question || busy) return;
+    if (!question || busy || disabled) return;
     onAsk(question);
     setText("");
   }
@@ -44,6 +53,7 @@ export function Composer({
         {texts.inputLabel}
       </label>
       <Textarea
+        ref={inputRef}
         id={id}
         value={text}
         rows={1}
@@ -76,7 +86,7 @@ export function Composer({
           size="icon-lg"
           aria-label={texts.send}
           title={texts.send}
-          disabled={!question}
+          disabled={!question || disabled}
         >
           <ArrowUpIcon />
         </Button>

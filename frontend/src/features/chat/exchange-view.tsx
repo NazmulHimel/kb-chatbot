@@ -28,7 +28,8 @@ export function ExchangeView({
 }) {
   const texts = useTexts().chat;
   const { status, text, sql, citations, failure, messageId } = exchange;
-  const waiting = (status === "waiting" || status === "streaming") && text === "";
+  const open = status === "waiting" || status === "streaming";
+  const waiting = open && text === "";
 
   return (
     <article className="space-y-3">
@@ -38,7 +39,7 @@ export function ExchangeView({
           {exchange.question}
         </p>
       </div>
-      <div className="space-y-3" lang={exchange.language ?? undefined}>
+      <div className="space-y-3" lang={exchange.language ?? undefined} aria-busy={open}>
         <span className="sr-only">{texts.assistant}:</span>
         {waiting && (
           <div className="space-y-2" role="status">
@@ -50,7 +51,10 @@ export function ExchangeView({
         )}
         {text && (
           <CitationProvider value={{ citations, openPassage: onOpenPassage }}>
-            <Markdown text={text} citations />
+            {/* The chat view reads the finished text from here for screen readers. */}
+            <div data-answer={exchange.key}>
+              <Markdown text={text} citations />
+            </div>
           </CitationProvider>
         )}
         {sql && <SqlBlock result={sql} />}

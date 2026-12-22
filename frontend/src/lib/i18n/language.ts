@@ -8,7 +8,17 @@ export type Language = (typeof LANGUAGES)[number];
 
 export const LANGUAGE_COOKIE = "kbbot_language";
 
+/** Each language's name in itself, as a language switch shows it. */
+export const LANGUAGE_NAMES: Record<Language, string> = { en: "English", bn: "বাংলা" };
+
 export const dictionaries: Record<Language, Dictionary> = { en, bn };
+
+const ONE_YEAR = 60 * 60 * 24 * 365;
+
+/** Keeps the visitor's choice for a year, so the server renders the page in it. */
+export function rememberLanguage(language: Language): void {
+  document.cookie = `${LANGUAGE_COOKIE}=${language}; path=/; max-age=${ONE_YEAR}; samesite=lax`;
+}
 
 export function isLanguage(value: unknown): value is Language {
   return LANGUAGES.some((language) => language === value);

@@ -1,12 +1,26 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Providers } from "@/app/providers";
 import type { ChatEvent } from "@/lib/api/chat";
+import type { components } from "@/lib/api/schema";
 
+import { router } from "../../../tests/next-navigation";
 import type { Citation } from "./chat-state";
 import { ChatView } from "./chat-view";
+
+vi.mock("next/navigation", () => import("../../../tests/next-navigation"));
+vi.mock("next/link", () => import("../../../tests/next-link"));
+
+type Summary = components["schemas"]["ConversationSummary"];
+type Stored = components["schemas"]["MessageOut"];
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/chat");
+  document.cookie = "kbbot_language=; max-age=0; path=/";
+});
 
 // --------------------------------------------------------------------------- a fake backend
 
@@ -19,13 +33,29 @@ interface Call {
   signal: AbortSignal;
 }
 
-/** Replaces `fetch`: answers like the forwarding route would, and records every call. */
-function fakeBackend(routes: Record<string, Handler>): Call[] {
-  const calls: Call[] = [];
+/**
+ * Replaces `fetch`: answers like the forwarding route would, and records every call except
+ * those for the list of conversations, which go to `lists`. The list is empty by default.
+ */
+function fakeBackend(routes: Record<string, Handler>): Call[] & { lists: URL[] } {
+  const calls = Object.assign([] as Call[], { lists: [] as URL[] });
+  const handlers: Record<string, Handler> = {
+    "GET /api/v1/conversations": () => Response.json({ items: [], next: null }),
+    ...routes,
+  };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request =
       input instanceof Request ? input : new Request(new URL(String(input), location.origin), init);
-    const { pathname } = new URL(request.url);
+    // Like the real `fetch`, a request stopped before the answer arrives fails.
+    await Promise.resolve();
+    request.signal.throwIfAborted();
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const handler = handlers[`${request.method} ${pathname}`];
+    if (request.method === "GET" && pathname === "/api/v1/conversations") {
+      calls.lists.push(url);
+      return handler!(request);
+    }
     const text = request.method === "GET" ? "" : await request.clone().text();
     calls.push({
       method: request.method,
@@ -33,7 +63,6 @@ function fakeBackend(routes: Record<string, Handler>): Call[] {
       body: text ? JSON.parse(text) : undefined,
       signal: request.signal,
     });
-    const handler = routes[`${request.method} ${pathname}`];
     if (handler) return handler(request);
     return problem(404, "not-found");
   });
@@ -108,6 +137,11 @@ function showChat() {
   return screen.getByRole("textbox", { name: "Your question" });
 }
 
+/** The messages; the finished answer is also in a live region for screen readers. */
+function messages() {
+  return within(screen.getByRole("main"));
+}
+
 async function ask(question: string) {
   await userEvent.type(
     screen.getByRole("textbox", { name: "Your question" }),
@@ -135,11 +169,11 @@ describe("ChatView", () => {
     await ask("How can I return an item?");
 
     expect(await screen.findByRole("button", { name: "Helpful" })).toBeInTheDocument();
-    expect(screen.getByText("How can I return an item?")).toBeInTheDocument();
-    expect(screen.getByText(/Within 7 days/)).toBeInTheDocument();
+    expect(messages().getByText("How can I return an item?")).toBeInTheDocument();
+    expect(messages().getByText(/Within 7 days/)).toBeInTheDocument();
     // The chip in the text and the entry in the list of sources.
     expect(screen.getAllByRole("button", { name: "Source 1: Returns policy" })).toHaveLength(2);
-    expect(screen.getByText("SQL used")).toBeInTheDocument();
+    expect(messages().getByText("SQL used")).toBeInTheDocument();
     expect(calls[0]).toMatchObject({
       method: "POST",
       path: "/api/v1/chat",
@@ -155,7 +189,7 @@ describe("ChatView", () => {
     const calls = fakeBackend({ "POST /api/v1/chat": () => answer([meta(), token("Hi"), done()]) });
     showChat();
     await userEvent.click(screen.getByRole("button", { name: "How can I cancel my order?" }));
-    expect(await screen.findByText("Hi")).toBeInTheDocument();
+    expect(await messages().findByText("Hi")).toBeInTheDocument();
     expect(calls[0]?.body).toMatchObject({ question: "How can I cancel my order?" });
   });
 
@@ -169,19 +203,19 @@ describe("ChatView", () => {
     });
     showChat();
     await ask("Returns?");
-    expect(await screen.findByText("Within")).toBeInTheDocument();
+    expect(await messages().findByText("Within")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
 
-    expect(await screen.findByText("Stopped before the end.")).toBeInTheDocument();
-    expect(screen.getByText("Within")).toBeInTheDocument();
+    expect(await messages().findByText("Stopped before the end.")).toBeInTheDocument();
+    expect(messages().getByText("Within")).toBeInTheDocument();
     expect(calls[0]?.signal.aborted).toBe(true);
     expect(screen.queryByRole("button", { name: "Helpful" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Again")).toBeInTheDocument();
+    expect(await messages().findByText("Again")).toBeInTheDocument();
     // The backend has the first question already, so the page shows it twice as well.
-    expect(screen.getAllByText("Returns?")).toHaveLength(2);
+    expect(messages().getAllByText("Returns?")).toHaveLength(2);
     expect(calls[1]?.body).toEqual({ question: "Returns?", conversation_id: "c1" });
   });
 
@@ -201,8 +235,8 @@ describe("ChatView", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("Now it works")).toBeInTheDocument();
-    expect(screen.getAllByText("Returns?")).toHaveLength(1);
+    expect(await messages().findByText("Now it works")).toBeInTheDocument();
+    expect(messages().getAllByText("Returns?")).toHaveLength(1);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -218,7 +252,7 @@ describe("ChatView", () => {
 
     await ask("Second");
 
-    expect(await screen.findByText("Fine")).toBeInTheDocument();
+    expect(await messages().findByText("Fine")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("not available");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
@@ -332,7 +366,7 @@ describe("ChatView", () => {
     const comment = screen.getByRole("textbox", { name: "Comment (optional)" });
     await userEvent.type(comment, "Clear and short");
     await userEvent.click(within(comment.closest("form")!).getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Thank you for your feedback.")).toBeInTheDocument();
+    expect(await messages().findByText("Thank you for your feedback.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Not helpful" }));
     await waitFor(() => expect(calls).toHaveLength(4));
@@ -365,12 +399,376 @@ describe("ChatView", () => {
     const calls = fakeBackend({ "POST /api/v1/chat": () => answer([meta(), token("Hi"), done()]) });
     showChat();
     await ask("Hello");
-    await screen.findByText("Hi");
+    await messages().findByText("Hi");
 
-    await userEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await userEvent.click(screen.getByRole("link", { name: "New chat" }));
     expect(screen.getByRole("heading", { name: "How can I help?" })).toBeInTheDocument();
     await ask("Hello again");
-    await screen.findByText("Hi");
+    await messages().findByText("Hi");
     expect(calls[1]?.body).toEqual({ question: "Hello again", conversation_id: null });
+  });
+});
+
+// --------------------------------------------------------------------------- conversations
+
+const AT = "2026-12-21T10:00:00Z";
+const summary = (id: string, title: string | null): Summary => ({
+  id,
+  title,
+  created_at: AT,
+  updated_at: AT,
+});
+
+function stored(fields: Partial<Stored> & Pick<Stored, "id" | "role" | "content">): Stored {
+  return { created_at: AT, citations: [], ...fields };
+}
+
+function conversation(id: string, messages: Stored[], hasMore = false) {
+  return () =>
+    Response.json({ id, title: null, created_at: AT, updated_at: AT, messages, has_more: hasMore });
+}
+
+const list =
+  (items: Summary[], next: string | null = null) =>
+  () =>
+    Response.json({ items, next });
+
+/** An answer whose events the test sends one by one. */
+function controlledAnswer() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+  return {
+    response: () =>
+      new Response(body, { headers: { "content-type": "text/event-stream; charset=utf-8" } }),
+    send: (e: ChatEvent) =>
+      controller.enqueue(encoder.encode(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)),
+    end: () => controller.close(),
+  };
+}
+
+function liveRegion(): HTMLElement {
+  const regions = document.querySelectorAll<HTMLElement>('div[aria-live="polite"]');
+  expect(regions).toHaveLength(1);
+  return regions[0]!;
+}
+
+function nav() {
+  return within(screen.getAllByRole("navigation", { name: "Conversations" })[0]!);
+}
+
+describe("ChatView conversations", () => {
+  it("gives a new chat its own address and adds it to the list", async () => {
+    let saved = false;
+    const calls = fakeBackend({
+      "GET /api/v1/conversations": () =>
+        Response.json({ items: saved ? [summary("c1", "Hello")] : [], next: null }),
+      "POST /api/v1/chat": () => {
+        saved = true;
+        return answer([meta(), token("Hi"), done()]);
+      },
+    });
+    showChat();
+    expect(await nav().findByText("No conversations yet.")).toBeInTheDocument();
+
+    await ask("Hello");
+
+    await messages().findByText("Hi");
+    await waitFor(() => expect(window.location.pathname).toBe("/chat/c1"));
+    const link = await nav().findByRole("link", { name: "Hello" });
+    expect(link).toHaveAttribute("href", "/chat/c1");
+    expect(link).toHaveAttribute("aria-current", "page");
+    // The answer stays; the new address does not open the conversation again.
+    expect(messages().getByText("Hi")).toBeInTheDocument();
+    expect(calls.map((c) => c.path)).toEqual(["/api/v1/chat"]);
+  });
+
+  it("reopens a conversation from its address, with its votes and the query of its shop data", async () => {
+    window.history.replaceState(null, "", "/chat/c9");
+    const calls = fakeBackend({
+      "GET /api/v1/conversations/c9": conversation(
+        "c9",
+        [
+          stored({ id: "u1", role: "user", content: "How many orders?" }),
+          stored({
+            id: "a1",
+            role: "assistant",
+            content: "42 orders.",
+            sql: "SELECT COUNT(*) FROM orders",
+            row_count: 1,
+            rating: "up",
+            route: "sql",
+            language: "en",
+          }),
+          stored({ id: "u2", role: "user", content: "And returns?" }),
+          stored({ id: "a2", role: "assistant", content: "Within", error: "stopped" }),
+        ],
+        true,
+      ),
+      "POST /api/v1/chat": () => answer([meta("m3"), token("Next answer"), done("m3")]),
+    });
+    showChat();
+    expect(screen.getByText("Loading the conversation…")).toBeInTheDocument();
+
+    expect(await messages().findByText("42 orders.")).toBeInTheDocument();
+    expect(screen.queryByText("Loading the conversation…")).toBeNull();
+    expect(
+      messages().getByText("Older messages of this conversation are not shown."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Helpful" })).toHaveAttribute("aria-pressed", "true");
+    expect(messages().getByText("Stopped before the end.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    await userEvent.click(messages().getByText("SQL used"));
+    expect(messages().getByText("SELECT COUNT(*) FROM orders")).toBeVisible();
+    expect(messages().getByText("· 1 row")).toBeInTheDocument();
+    expect(messages().getByText(/rows of earlier answers are not kept/)).toBeVisible();
+    expect(calls[0]?.path).toBe("/api/v1/conversations/c9");
+    // Answers that were already there are not read out.
+    expect(liveRegion()).toBeEmptyDOMElement();
+
+    await ask("Next?");
+    expect(await messages().findByText("Next answer")).toBeInTheDocument();
+    expect(calls[1]?.body).toEqual({ question: "Next?", conversation_id: "c9" });
+  });
+
+  it("opens a conversation in strict mode, which mounts the page twice in development", async () => {
+    window.history.replaceState(null, "", "/chat/c9");
+    fakeBackend({
+      "GET /api/v1/conversations/c9": conversation("c9", [
+        stored({ id: "u1", role: "user", content: "Returns?" }),
+        stored({ id: "a1", role: "assistant", content: "Within 7 days." }),
+      ]),
+    });
+    render(
+      <StrictMode>
+        <Providers language="en">
+          <ChatView />
+        </Providers>
+      </StrictMode>,
+    );
+
+    expect(await messages().findByText("Within 7 days.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lists the visitor's conversations, loads older ones and opens one", async () => {
+    window.history.replaceState(null, "", "/chat/c1");
+    const calls = fakeBackend({
+      "GET /api/v1/conversations": (request) =>
+        new URL(request.url).searchParams.get("before") === "cursor-1"
+          ? list([summary("c3", "Old one")])()
+          : list([summary("c1", "Returns?"), summary("c2", null)], "cursor-1")(),
+      "GET /api/v1/conversations/c1": conversation("c1", [
+        stored({ id: "u1", role: "user", content: "Returns?" }),
+        stored({ id: "a1", role: "assistant", content: "Within 7 days." }),
+      ]),
+      "GET /api/v1/conversations/c2": conversation("c2", [
+        stored({ id: "u2", role: "user", content: "Payment?" }),
+        stored({ id: "a2", role: "assistant", content: "By card." }),
+      ]),
+    });
+    showChat();
+    expect(await messages().findByText("Within 7 days.")).toBeInTheDocument();
+    const current = await nav().findByRole("link", { name: "Returns?" });
+    expect(current).toHaveAttribute("aria-current", "page");
+
+    await userEvent.click(nav().getByRole("button", { name: "Show older" }));
+    expect(await nav().findByRole("link", { name: "Old one" })).toBeInTheDocument();
+    expect(calls.lists.map((url) => url.searchParams.get("before"))).toEqual([null, "cursor-1"]);
+    expect(nav().queryByRole("button", { name: "Show older" })).toBeNull();
+
+    const untitled = nav().getByRole("link", { name: "Untitled conversation" });
+    await userEvent.click(untitled);
+
+    expect(window.location.pathname).toBe("/chat/c2");
+    expect(await messages().findByText("By card.")).toBeInTheDocument();
+    expect(messages().queryByText("Within 7 days.")).toBeNull();
+    expect(untitled).toHaveAttribute("aria-current", "page");
+    expect(current).not.toHaveAttribute("aria-current");
+  });
+
+  it("says when the list cannot be loaded, and loads it again", async () => {
+    let broken = true;
+    fakeBackend({
+      "GET /api/v1/conversations": () =>
+        broken ? problem(503, "unavailable") : list([summary("c1", "Returns?")])(),
+    });
+    showChat();
+    // The page tries once more by itself, a second later.
+    expect(
+      await nav().findByText("The conversations could not be loaded.", {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+
+    broken = false;
+    await userEvent.click(nav().getByRole("button", { name: "Try again" }));
+
+    expect(await nav().findByRole("link", { name: "Returns?" })).toBeInTheDocument();
+  });
+
+  it("says when a conversation does not exist, and sends nothing into it", async () => {
+    window.history.replaceState(null, "", "/chat/gone");
+    const calls = fakeBackend({});
+    const box = showChat();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This conversation no longer exists.",
+    );
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await userEvent.type(box, "Hello{Enter}");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(calls.map((c) => c.path)).toEqual(["/api/v1/conversations/gone"]);
+  });
+
+  it("loads a conversation again that could not be loaded", async () => {
+    window.history.replaceState(null, "", "/chat/c5");
+    let call = 0;
+    fakeBackend({
+      "GET /api/v1/conversations/c5": () =>
+        ++call === 1
+          ? problem(500, "internal-error")
+          : conversation("c5", [stored({ id: "u1", role: "user", content: "Hello" })])(),
+      "POST /api/v1/chat": () => answer([meta(), token("Hi"), done()]),
+    });
+    showChat();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The conversation could not be loaded.",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await messages().findByText("Hello")).toBeInTheDocument();
+    // A question without a saved answer.
+    expect(messages().getByText("This answer was not completed.")).toBeInTheDocument();
+
+    // The backend has that question, so asking it again shows it twice, as the backend does.
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await messages().findByText("Hi")).toBeInTheDocument();
+    expect(messages().getAllByText("Hello")).toHaveLength(2);
+  });
+
+  it("starts a new chat from a conversation, with the cursor in the question box", async () => {
+    window.history.replaceState(null, "", "/chat/c9");
+    const calls = fakeBackend({
+      "GET /api/v1/conversations/c9": conversation("c9", [
+        stored({ id: "u1", role: "user", content: "Returns?" }),
+        stored({ id: "a1", role: "assistant", content: "Within 7 days." }),
+      ]),
+      "POST /api/v1/chat": () => answer([meta(), token("Hi"), done()]),
+    });
+    const box = showChat();
+    await messages().findByText("Within 7 days.");
+
+    await userEvent.click(screen.getByRole("link", { name: "New chat" }));
+
+    expect(window.location.pathname).toBe("/chat");
+    expect(screen.getByRole("heading", { name: "How can I help?" })).toBeInTheDocument();
+    expect(box).toHaveFocus();
+    await userEvent.keyboard("Hello{Enter}");
+    await messages().findByText("Hi");
+    expect(calls.at(-1)?.body).toEqual({ question: "Hello", conversation_id: null });
+  });
+
+  it("stops a running answer when another conversation is opened", async () => {
+    const calls = fakeBackend({
+      "GET /api/v1/conversations": list([summary("c2", "Payment?")]),
+      "POST /api/v1/chat": (request) =>
+        answer([meta(), token("Within")], { open: true, signal: request.signal }),
+      "GET /api/v1/conversations/c2": conversation("c2", [
+        stored({ id: "u2", role: "user", content: "Payment?" }),
+        stored({ id: "a2", role: "assistant", content: "By card." }),
+      ]),
+    });
+    showChat();
+    await ask("Returns?");
+    await messages().findByText("Within");
+
+    await userEvent.click(await nav().findByRole("link", { name: "Payment?" }));
+
+    expect(await messages().findByText("By card.")).toBeInTheDocument();
+    expect(calls[0]?.signal.aborted).toBe(true);
+    expect(messages().queryByText("Within")).toBeNull();
+    expect(messages().queryByText("Stopped before the end.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+  });
+
+  it("reads the finished answer to a screen reader, not each piece as it arrives", async () => {
+    const stream = controlledAnswer();
+    fakeBackend({ "POST /api/v1/chat": stream.response });
+    showChat();
+    await ask("Returns?");
+
+    stream.send(meta());
+    stream.send(token("Within 7 days "));
+    await messages().findByText(/Within 7 days/);
+    expect(liveRegion()).toBeEmptyDOMElement();
+    expect(
+      messages()
+        .getByText(/Within 7 days/)
+        .closest("[aria-busy]"),
+    ).toHaveAttribute("aria-busy", "true");
+
+    stream.send(token("[1]."));
+    stream.send({ type: "citations", items: [UPLOAD] });
+    stream.send(done());
+    stream.end();
+
+    await waitFor(() => expect(liveRegion()).toHaveTextContent("Within 7 days 1."));
+    expect(liveRegion().firstElementChild).toHaveAttribute("lang", "en");
+  });
+
+  it("does not read out a stopped answer", async () => {
+    fakeBackend({
+      "POST /api/v1/chat": (request) =>
+        answer([meta(), token("Within")], { open: true, signal: request.signal }),
+    });
+    showChat();
+    await ask("Returns?");
+    await messages().findByText("Within");
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(await messages().findByText("Stopped before the end.")).toBeInTheDocument();
+    expect(liveRegion()).toBeEmptyDOMElement();
+  });
+
+  it("shows the list in a drawer on phones, which closes when a conversation is chosen", async () => {
+    fakeBackend({
+      "GET /api/v1/conversations": list([summary("c2", "Payment?")]),
+      "GET /api/v1/conversations/c2": conversation("c2", []),
+    });
+    showChat();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show conversations" }));
+    const drawer = await screen.findByRole("dialog", { name: "Conversations" });
+    await userEvent.click(await within(drawer).findByRole("link", { name: "Payment?" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(window.location.pathname).toBe("/chat/c2");
+  });
+
+  it("lets the keyboard skip to the question box", async () => {
+    fakeBackend({});
+    const box = showChat();
+
+    await userEvent.tab();
+    const skip = screen.getByRole("link", { name: "Skip to the question box" });
+    expect(skip).toHaveFocus();
+    expect(skip).toHaveAttribute("href", `#${box.id}`);
+  });
+
+  it("switches the language of the interface", async () => {
+    fakeBackend({});
+    showChat();
+    const switcher = within(screen.getByRole("group", { name: "Language" }));
+    expect(switcher.getByRole("button", { name: "English" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await userEvent.click(switcher.getByRole("button", { name: "English" }));
+    expect(router.refresh).not.toHaveBeenCalled();
+    await userEvent.click(switcher.getByRole("button", { name: "বাংলা" }));
+
+    expect(document.cookie).toContain("kbbot_language=bn");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 });

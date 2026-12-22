@@ -6,10 +6,24 @@ export const en = {
   common: {
     close: "Close",
     notifications: "Notifications",
+    language: "Language",
   },
   chat: {
     title: "Chat",
     newChat: "New chat",
+    skipToQuestion: "Skip to the question box",
+    history: {
+      title: "Conversations",
+      open: "Show conversations",
+      loading: "Loading conversations…",
+      empty: "No conversations yet.",
+      failed: "The conversations could not be loaded.",
+      more: "Show older",
+      untitled: "Untitled conversation",
+    },
+    loadingConversation: "Loading the conversation…",
+    loadFailed: "The conversation could not be loaded.",
+    olderHidden: "Older messages of this conversation are not shown.",
     emptyTitle: "How can I help?",
     emptyHint: "Ask about products, orders, delivery or returns.",
     examples: [
@@ -34,6 +48,7 @@ export const en = {
       rows: (count: number) => (count === 1 ? "1 row" : `${count} rows`),
       truncated: (count: number) => `The query found more rows; the first ${count} are shown.`,
       noRows: "The query found no rows.",
+      notKept: "The rows of earlier answers are not kept. Ask again to see them.",
     },
     feedback: {
       label: "Rate this answer",
@@ -56,6 +71,7 @@ export const en = {
       offline: "The server cannot be reached. Check your connection and try again.",
       brokenOff: "The connection broke off before the answer was complete.",
       notFound: "This conversation no longer exists. Please start a new chat.",
+      incomplete: "This answer was not completed.",
       generic: "Something went wrong. Please try again.",
     },
   },
