@@ -47,6 +47,8 @@ ml = [
 # Demo data scripts (Hugging Face datasets, fake shop data); install with  .\tasks.ps1 install-data
 data = [
   "datasets>=3.2",
+  # Imported directly by infrastructure/hf_datasets.py; already a dependency of `datasets`.
+  "huggingface-hub>=1.31",
   "faker>=33.0",
 ]
 dev = [
@@ -100,6 +102,7 @@ module = [
   "apscheduler",
   "apscheduler.*",
   "datasets",
+  "huggingface_hub",
 ]
 ignore_missing_imports = true
 

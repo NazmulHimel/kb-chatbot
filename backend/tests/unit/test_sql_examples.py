@@ -5,7 +5,7 @@ import os
 import random
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -390,20 +390,6 @@ def test_script_arguments() -> None:
             script.parse_args(bad)
 
 
-class FakeDataset:
-    def __init__(self, rows: list[dict[str, Any]]) -> None:
-        self.rows = rows
-
-    def filter(self, keep: Any, *, input_columns: str) -> "FakeDataset":
-        return FakeDataset([r for r in self.rows if keep(r[input_columns])])
-
-    def unique(self, column: str) -> list[Any]:
-        return list({r[column] for r in self.rows})
-
-    def __iter__(self) -> Any:
-        return iter(self.rows)
-
-
 def test_script_downloads_into_the_hf_cache_and_lists_domains_when_none_match(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -414,14 +400,30 @@ def test_script_downloads_into_the_hf_cache_and_lists_domains_when_none_match(
     monkeypatch.setattr(script, "configure_logging", lambda *a, **k: None)
     seen: dict[str, str | None] = {}
 
-    def load_dataset(name: str, *, split: str) -> FakeDataset:
+    def read_split(name: str, split: str, *, if_missing: str) -> Iterator[dict[str, Any]]:
         seen["HF_HOME"] = os.environ.get("HF_HOME")
-        return FakeDataset([row(domain="healthcare"), row(id=2, domain="space")])
+        yield from [row(domain="healthcare"), row(id=2, domain="space")]
 
-    fake = ModuleType("datasets")
-    fake.load_dataset = load_dataset  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "datasets", fake)
+    monkeypatch.setattr(script, "read_split", read_split)
 
     assert script.main([]) == 1
     assert seen == {"HF_HOME": str(tmp_path)}
     assert "healthcare\n  space" in capsys.readouterr().out
+
+
+def test_script_keeps_the_wanted_domains_and_lists_all(monkeypatch: pytest.MonkeyPatch) -> None:
+    script = load_script()
+    rows = [row(id=1, domain=" Retail "), row(id=2, domain="space"), row(id=3, domain="retail")]
+    hints: list[str] = []
+
+    def read_split(name: str, split: str, *, if_missing: str) -> Iterator[dict[str, Any]]:
+        hints.append(if_missing)
+        yield from rows
+
+    monkeypatch.setattr(script, "read_split", read_split)
+
+    kept, domains = script.load_rows("gretelai/synthetic_text_to_sql", domains=["retail"])
+
+    assert [r["id"] for r in kept] == [1, 3]
+    assert domains == [" Retail ", "retail", "space"]
+    assert hints[0].endswith("(or use --no-gretel)")

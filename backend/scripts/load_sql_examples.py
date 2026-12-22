@@ -37,6 +37,7 @@ from kbbot.core.config import get_settings
 from kbbot.core.container import build_container, use_hf_home
 from kbbot.core.errors import DomainError
 from kbbot.core.logging import DEFAULT_TENANT_ID, configure_logging
+from kbbot.infrastructure.hf_datasets import INSTALL_HINT, read_split
 from kbbot.infrastructure.shop.examples import SHOP_EXAMPLES
 
 _TENANT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,35}$")
@@ -85,16 +86,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def load_rows(dataset: str, *, domains: Sequence[str]) -> tuple[list[dict[str, Any]], list[str]]:
     """Rows of the wanted domains, and every domain of the dataset (to help pick others)."""
-    try:
-        from datasets import load_dataset
-    except ImportError:
-        raise SystemExit(
-            "The datasets library is missing. Run: .\\tasks.ps1 install-data (or use --no-gretel)"
-        ) from None
-    rows = load_dataset(dataset, split="train")
     wanted = {d.lower() for d in domains}
-    kept = rows.filter(lambda d: str(d).strip().lower() in wanted, input_columns="domain")
-    return [dict(row) for row in kept], sorted({str(d) for d in rows.unique("domain")})
+    kept: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    hint = f"{INSTALL_HINT} (or use --no-gretel)"
+    for row in read_split(dataset, "train", if_missing=hint):  # 100,000 rows: never all kept
+        domain = str(row["domain"])
+        seen.add(domain)
+        if domain.strip().lower() in wanted:
+            kept.append(row)
+    return kept, sorted(seen)
 
 
 async def load(args: argparse.Namespace, gretel: list[GretelExample] | None) -> int:

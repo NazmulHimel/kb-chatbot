@@ -1,7 +1,7 @@
 import importlib.util
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -233,13 +233,26 @@ def test_script_downloads_into_the_settings_hf_cache(
     monkeypatch.setattr(script, "configure_logging", lambda *a, **k: None)
     seen: dict[str, str | None] = {}
 
-    def load_dataset(name: str, *, split: str) -> list[dict[str, str]]:
+    def read_split(name: str, split: str) -> Iterator[dict[str, str]]:
         seen["HF_HOME"] = os.environ.get("HF_HOME")
-        return []
+        yield from ()
 
-    fake = ModuleType("datasets")
-    fake.load_dataset = load_dataset  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "datasets", fake)
+    monkeypatch.setattr(script, "read_split", read_split)
 
     assert script.main([]) == 1  # no rows -> nothing to ingest
     assert seen == {"HF_HOME": str(tmp_path)}
+
+
+def test_script_samples_rows_across_intents(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dataset stores its rows grouped by intent, so the first ones would be one intent."""
+    script = load_script()
+    rows = [row(intent, f"q{i}", "a") for intent in ("a", "b", "c") for i in range(20)]
+    monkeypatch.setattr(script, "read_split", lambda name, split: iter(rows))
+
+    sample = script.load_rows(DATASET, limit=12, seed=42)
+
+    assert len(sample) == 12
+    assert len({r["intent"] for r in sample}) > 1  # the first 12 rows are all intent "a"
+    assert script.load_rows(DATASET, limit=12, seed=42) == sample  # the seed repeats it
+    assert script.load_rows(DATASET, limit=None, seed=42) == rows
+    assert script.load_rows(DATASET, limit=999, seed=42) == rows

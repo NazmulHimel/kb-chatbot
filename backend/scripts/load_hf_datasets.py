@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import random
 import re
 import sys
 from collections.abc import Sequence
@@ -29,6 +30,7 @@ from kbbot.core.config import get_settings
 from kbbot.core.container import build_container, use_hf_home
 from kbbot.core.errors import DomainError
 from kbbot.core.logging import DEFAULT_TENANT_ID, configure_logging
+from kbbot.infrastructure.hf_datasets import read_split
 
 DEFAULT_DATASET = "bitext/Bitext-customer-support-llm-chatbot-training-dataset"
 _TENANT_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,35}$")
@@ -63,18 +65,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def load_rows(dataset: str, *, limit: int | None, seed: int) -> list[dict[str, Any]]:
-    """Download (or reuse the cached) training split; sample ``limit`` rows across intents."""
-    try:
-        from datasets import load_dataset
-    except ImportError:
-        raise SystemExit(
-            "The datasets library is missing. Run: .\\tasks.ps1 install-data"
-        ) from None
-    rows = load_dataset(dataset, split="train")
+    """The training split (downloaded once); ``limit`` rows sampled across intents."""
+    rows = list(read_split(dataset, "train"))
     if limit is not None and limit < len(rows):
-        # Rows are stored grouped by intent: shuffle first so a small limit still covers them.
-        rows = rows.shuffle(seed=seed).select(range(limit))
-    return [dict(row) for row in rows]
+        # Rows are stored grouped by intent: a sample, not the first ones, covers them all.
+        rows = random.Random(seed).sample(rows, limit)  # noqa: S311 - a sample, not a secret
+    return rows
 
 
 async def ingest(args: argparse.Namespace, faqs: list[FaqDocument]) -> int:

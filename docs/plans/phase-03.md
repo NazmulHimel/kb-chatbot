@@ -114,7 +114,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - **Example questions** are about topics the FAQ covers. The Bitext dataset has no returns topic, so "How can I return an item?" is answered with "I don't know", correctly.
   - **Tried in a real browser** (Edge, production build, real backend and Groq on a **copy** of the data with the FAQ loaded): desktop in English and phone width (390 px) in Bangla. Answer with chips, passage panel, vote and comment, SQL block with result, stop with "Try again", Bangla answer with `lang="bn"`. No errors in the browser console. Groq's free tier refused one question during the quick run (rate limit); the page showed the backend's message with "Try again".
   - **Tests:** 47 new (98 in all). 27 behaviours were broken on purpose; three were not noticed at first and have tests now, and one condition turned out to change nothing and was removed.
-  - **Found on the way, not fixed here:** `scripts/load_hf_datasets.py` fails on this PC. `datasets` writes a file whose path has 263 characters, over the Windows limit of 260, and long paths are turned off here. See the open point in `IMPLEMENTATION_PLAN.md`.
+  - **Found on the way, fixed right after in its own commit:** `scripts/load_hf_datasets.py` failed on this PC. `datasets` wrote a file whose path had 263 characters, over the Windows limit of 260 (long paths are turned off here). Both loader scripts now stream the downloaded files without converting them; see `IMPLEMENTATION_PLAN.md`.
 - **11.5 Conversations, language and access**
   - Sidebar with `/chat/[id]` links, a drawer on phones, loading skeletons, "new chat".
   - Language switch. Keyboard use, labels, visible focus; a screen reader hears the finished answer, not every word.
