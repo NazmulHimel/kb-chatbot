@@ -35,6 +35,8 @@ dependencies = [
   "markdownify>=0.14",
   # Re-sync scheduler; 4.x is a different API still in pre-release
   "apscheduler>=3.10,<4",
+  # Password hashing (argon2id); the hash format is stable across versions.
+  "argon2-cffi>=25.1",
 ]
 
 [project.optional-dependencies]

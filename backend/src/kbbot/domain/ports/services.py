@@ -119,3 +119,19 @@ class ClockPort(Protocol):
     def now(self) -> datetime:
         """Timezone-aware current time."""
         ...
+
+
+class PasswordHasherPort(Protocol):
+    """One-way password hashes. Slow on purpose, so both async methods run off the event loop."""
+
+    async def hash(self, password: str) -> str:
+        """A new salted hash of ``password``."""
+        ...
+
+    async def verify(self, password_hash: str, password: str) -> bool:
+        """Whether ``password`` matches; False also for a damaged or foreign hash."""
+        ...
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        """Whether the hash was made with weaker settings than the current ones."""
+        ...

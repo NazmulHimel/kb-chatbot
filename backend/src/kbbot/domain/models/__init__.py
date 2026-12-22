@@ -23,6 +23,7 @@ from kbbot.domain.models.sql import (
     TableSchema,
 )
 from kbbot.domain.models.tenant import Tenant
+from kbbot.domain.models.user import User, UserRole, check_password, normalize_email
 from kbbot.domain.models.vector import VectorHit, VectorRecord
 
 __all__ = [
@@ -62,9 +63,13 @@ __all__ = [
     "TextChunk",
     "TokenUsage",
     "UsageCollector",
+    "User",
+    "UserRole",
     "VectorHit",
     "VectorRecord",
     "VerifiedAnswer",
+    "check_password",
     "freeze",
+    "normalize_email",
     "utcnow",
 ]

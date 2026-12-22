@@ -24,6 +24,8 @@ from kbbot.domain.models import (
     SourceType,
     SQLExample,
     Tenant,
+    User,
+    UserRole,
     VerifiedAnswer,
     freeze,
 )
@@ -38,6 +40,7 @@ from kbbot.infrastructure.db.models import (
     SourceRow,
     SQLExampleRow,
     TenantRow,
+    UserRow,
     VerifiedAnswerRow,
 )
 
@@ -314,6 +317,32 @@ def schema_annotation_from_row(row: SchemaAnnotationRow) -> SchemaAnnotation:
         table_name=row.table_name,
         column_name=row.column_name or None,
         description=row.description,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def user_to_row(user: User) -> UserRow:
+    return UserRow(
+        id=user.id,
+        tenant_id=user.tenant_id,
+        email=user.email,
+        password_hash=user.password_hash,
+        role=user.role.value,
+        active=user.active,
+        created_at=user.created_at,
+        updated_at=user.updated_at,
+    )
+
+
+def user_from_row(row: UserRow) -> User:
+    return User(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        email=row.email,
+        password_hash=row.password_hash,
+        role=UserRole(row.role),
+        active=row.active,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

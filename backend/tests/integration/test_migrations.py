@@ -20,6 +20,8 @@ TABLES = {
     "verified_answers",
     "sql_examples",
     "ingestion_jobs",
+    "users",
+    "refresh_tokens",
 }
 
 

@@ -10,8 +10,10 @@ from datetime import datetime
 from typing import TypeAlias
 
 from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from kbbot.core.errors import Conflict, NotFound
 from kbbot.domain.models import (
     Chunk,
     Conversation,
@@ -28,6 +30,8 @@ from kbbot.domain.models import (
     SourceStatus,
     SQLExample,
     Tenant,
+    User,
+    UserRole,
     VerifiedAnswer,
     utcnow,
 )
@@ -43,6 +47,7 @@ from kbbot.infrastructure.db.models import (
     SourceRow,
     SQLExampleRow,
     TenantRow,
+    UserRow,
     VerifiedAnswerRow,
 )
 
@@ -523,3 +528,50 @@ class SqlSchemaAnnotationRepository:
                 )
             )
             session.add_all(mappers.schema_annotation_to_row(a) for a in annotations)
+
+
+class SqlUserRepository:
+    """Users table. ``get_by_email`` is the one lookup without a tenant filter (login)."""
+
+    def __init__(self, sessions: SessionFactory) -> None:
+        self._sessions = sessions
+
+    async def add(self, user: User) -> None:
+        try:
+            async with self._sessions.begin() as session:
+                session.add(mappers.user_to_row(user))
+        except IntegrityError as exc:
+            # The unique e-mail index decides, so two scripts at once cannot both succeed.
+            raise Conflict("A user with this e-mail address already exists") from exc
+
+    async def get(self, tenant_id: str, user_id: str) -> User | None:
+        async with self._sessions() as session:
+            row = await session.get(UserRow, user_id)
+            return mappers.user_from_row(row) if row and row.tenant_id == tenant_id else None
+
+    async def get_by_email(self, email: str) -> User | None:
+        async with self._sessions() as session:
+            row = await session.scalar(select(UserRow).where(UserRow.email == email))
+            return mappers.user_from_row(row) if row else None
+
+    async def save(self, user: User) -> None:
+        async with self._sessions.begin() as session:
+            result = await session.execute(
+                update(UserRow)
+                .where(UserRow.id == user.id, UserRow.tenant_id == user.tenant_id)
+                .values(
+                    password_hash=user.password_hash,
+                    role=user.role.value,
+                    active=user.active,
+                    updated_at=user.updated_at,
+                )
+            )
+            if not getattr(result, "rowcount", 0):
+                raise NotFound("User not found")
+
+    async def count(self, tenant_id: str, *, role: UserRole | None = None) -> int:
+        query = select(func.count()).select_from(UserRow).where(UserRow.tenant_id == tenant_id)
+        if role is not None:
+            query = query.where(UserRow.role == role.value)
+        async with self._sessions() as session:
+            return int(await session.scalar(query) or 0)

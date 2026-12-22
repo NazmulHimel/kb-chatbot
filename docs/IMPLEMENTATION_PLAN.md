@@ -6,7 +6,7 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 
 - Phase 1, Prompts 1-5: implemented and committed.
 - Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete; the real dataset load works since the fix of 2026-12-22 (see below). Prompt 9 (chat orchestration) is complete: 9.1 (guardrails and PII masking), 9.2 (follow-up rewriting), 9.3 (router), 9.4 (answer use case) and 9.5 (chat API with SSE). Prompt 10 (learning loop) is complete: 10.1 (feedback and auto-approval), 10.2 (review), 10.3 (gap report) and 10.4 (re-sync and scheduler). All code of Phase 2 is done. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 1134 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
+- Backend quality gate: Ruff passes, strict MyPy passes, 1174 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
 - Frontend quality gate: `npm run check` in `frontend/` (needs Node 24) passes with 173 tests. Browser tests: `npm run e2e` (4 tests; starts the backend with fake models and a production build itself).
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
@@ -106,7 +106,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ### Prompt 13, part 1 — Login and security
 
-- [ ] 13.1 Users and first admin.
+- [x] 13.1 Users and first admin.
 - [ ] 13.2 Tokens and roles in the backend.
 - [ ] 13.3 Login in the frontend.
 - [ ] 13.4 Widget keys.
@@ -135,7 +135,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-13.1, users and the first admin, on the branch `feature/phase-03` (login comes before the admin panel, as decided). Prompt 11 is complete. Before 13.1 the user chooses an e-mail and password for the first admin (typed into a script, never stored in a file). The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
+13.2, tokens and roles in the backend, on the branch `feature/phase-03`. 13.1 is done: users exist, but nothing asks for a login yet. Before 13.2 the user runs, in `backend`, `.\.venv\Scripts\python.exe -m alembic upgrade head` (`data/app.db` is at 0006, the code needs 0007) and then `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` in PowerShell, typing the password at the hidden prompt. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 
 Do not put the server on the internet before 13.5: all endpoints are open, and `X-User-ID` is not checked.
 

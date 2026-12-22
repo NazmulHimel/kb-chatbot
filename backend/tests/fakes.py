@@ -10,7 +10,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from kbbot.core.errors import NotFound, ValidationFailed
+from kbbot.core.errors import Conflict, NotFound, ValidationFailed
 from kbbot.domain.models import (
     Chunk,
     Conversation,
@@ -38,6 +38,8 @@ from kbbot.domain.models import (
     TextChunk,
     TokenUsage,
     UsageCollector,
+    User,
+    UserRole,
     VectorHit,
     VectorRecord,
     VerifiedAnswer,
@@ -547,6 +549,32 @@ class InMemorySchemaAnnotationRepository:
         self.items.extend(annotations)
 
 
+class InMemoryUserRepository:
+    def __init__(self) -> None:
+        self.items: dict[str, User] = {}
+
+    async def add(self, user: User) -> None:
+        if any(u.email == user.email for u in self.items.values()):
+            raise Conflict("A user with this e-mail address already exists")
+        self.items[user.id] = user
+
+    async def get(self, tenant_id: str, user_id: str) -> User | None:
+        user = self.items.get(user_id)
+        return user if user and user.tenant_id == tenant_id else None
+
+    async def get_by_email(self, email: str) -> User | None:
+        return next((u for u in self.items.values() if u.email == email), None)
+
+    async def save(self, user: User) -> None:
+        stored = self.items.get(user.id)
+        if stored is None or stored.tenant_id != user.tenant_id:
+            raise NotFound("User not found")
+        self.items[user.id] = user
+
+    async def count(self, tenant_id: str, *, role: UserRole | None = None) -> int:
+        return sum(u.tenant_id == tenant_id and role in (None, u.role) for u in self.items.values())
+
+
 class InMemoryKnowledgeRepository:
     def __init__(self) -> None:
         self.answers: dict[str, VerifiedAnswer] = {}
@@ -760,3 +788,20 @@ if __debug__:
     _clock: ClockPort = FixedClock()
     _fetcher: WebFetcherPort = FakeWebFetcher()
     _files: FileStorePort = InMemoryFileStore()
+
+
+class FakePasswordHasher:
+    """Readable, instant "hashes", so tests can see which password was stored."""
+
+    def __init__(self) -> None:
+        self.hashed: list[str] = []
+
+    async def hash(self, password: str) -> str:
+        self.hashed.append(password)
+        return f"hashed:{password}"
+
+    async def verify(self, password_hash: str, password: str) -> bool:
+        return password_hash == f"hashed:{password}"
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        return not password_hash.startswith("hashed:")

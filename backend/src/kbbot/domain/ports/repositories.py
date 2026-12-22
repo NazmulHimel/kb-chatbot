@@ -20,6 +20,8 @@ from kbbot.domain.models import (
     SourceStatus,
     SQLExample,
     Tenant,
+    User,
+    UserRole,
     VerifiedAnswer,
 )
 
@@ -264,4 +266,31 @@ class SchemaAnnotationRepository(Protocol):
         self, tenant_id: str, table_name: str, annotations: Sequence[SchemaAnnotation]
     ) -> None:
         """Make ``annotations`` the table's only annotations, in one transaction."""
+        ...
+
+
+class UserRepository(Protocol):
+    """Logins. The e-mail address is unique across tenants."""
+
+    async def add(self, user: User) -> None:
+        """Store a new user; ``Conflict`` if the e-mail address is taken."""
+        ...
+
+    async def get(self, tenant_id: str, user_id: str) -> User | None:
+        """A user of the tenant, or None."""
+        ...
+
+    async def get_by_email(self, email: str) -> User | None:
+        """The user with this normalised e-mail in any tenant: a login does not know the tenant.
+
+        The only lookup that does not filter by tenant.
+        """
+        ...
+
+    async def save(self, user: User) -> None:
+        """Replace a stored user (role, active, password hash); ``NotFound`` if it is gone."""
+        ...
+
+    async def count(self, tenant_id: str, *, role: UserRole | None = None) -> int:
+        """How many users the tenant has, optionally of one role."""
         ...

@@ -10,6 +10,7 @@ from kbbot.domain.ports.repositories import (
     KnowledgeRepository,
     SchemaAnnotationRepository,
     TenantRepository,
+    UserRepository,
 )
 from kbbot.domain.ports.services import (
     ChunkerPort,
@@ -18,6 +19,7 @@ from kbbot.domain.ports.services import (
     JobHandler,
     JobQueuePort,
     ParserPort,
+    PasswordHasherPort,
     ShopDatabasePort,
     WebFetcherPort,
 )
@@ -37,11 +39,13 @@ __all__ = [
     "KnowledgeRepository",
     "LLMPort",
     "ParserPort",
+    "PasswordHasherPort",
     "RerankerPort",
     "SchemaAnnotationRepository",
     "ShopDatabasePort",
     "StructuredT",
     "TenantRepository",
+    "UserRepository",
     "VectorStorePort",
     "WebFetcherPort",
 ]

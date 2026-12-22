@@ -23,6 +23,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
+| 13.2 | In `backend`, in PowerShell: `.\.venv\Scripts\python.exe -m alembic upgrade head` (0006 → 0007), then `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
 
@@ -152,6 +153,17 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 - **13.1 Users**
   - `User` (tenant, e-mail, role `admin` or `user`, active), `users` and `refresh_tokens` tables (migration 0007), argon2 hashing behind a port.
   - `scripts/create_admin.py` creates the tenant and its first admin. Production needs it, because only development creates the `demo` tenant by itself.
+
+  ✅ *Done, with these changes and additions:*
+  - **One e-mail, one login, across all tenants.** The `users` table has a unique index on the e-mail address alone, so a login form needs only e-mail and password: the address tells which tenant it belongs to. The repository's `get_by_email` is therefore the one lookup without a tenant filter. Addresses are stored trimmed and in lower case.
+  - **Passwords:** 12 to 128 characters, not only spaces, and no rules about digits or symbols (NIST SP 800-63B). Bangla pass phrases work.
+  - **argon2id** through `PasswordHasherPort` (`infrastructure/security/argon2_hasher.py`, argon2-cffi 25.1, new dependency): argon2-cffi's defaults, the RFC 9106 low-memory profile (64 MiB, 3 passes). Hashing and checking run in worker threads, at most two at a time, so a burst of logins in 13.2 cannot use up the memory or block the event loop. A damaged or foreign hash never matches; `needs_rehash` reports hashes made with weaker settings, for 13.2 to renew at login.
+  - **`refresh_tokens`** exists from migration 0007 but is used from 13.2: a hash of the token (unique), `family_id` for one login, `used_at` and `revoked_at`, deleted with its user. Revision 0007 is the new head.
+  - **Use cases** `CreateUser` and `SetPassword` (`application/users/manage_users.py`). The e-mail is checked before the slow hash, and the unique index checks it again, so two scripts at once cannot both create it. In 13.2 a new password must also end the user's open logins.
+  - **`scripts/create_admin.py --email …`:** asks for the password twice at a hidden prompt, three tries; it cannot be given as an argument, so it is neither in the shell history nor in a file. Says before asking when the address already has a login (or, with `--reset-password`, has none). Creates the tenant if needed (`--tenant`, `--tenant-name`; default `demo`, "Demo shop"). `--role user` makes a chat user; `--reset-password` replaces a forgotten password, until there is user management. Run it in PowerShell or cmd: Git Bash's terminal cannot hide what is typed.
+  - **Not yet, as planned:** nothing reads the users table yet; every endpoint stays open until 13.2.
+  - **Tried for real** on a **copy** of the data: refused before the migration, 0006 → 0007, an admin created, the same address refused without asking for a password, a new password after one too short, a chat user for a new tenant `acme`. The stored hashes are argon2id with 64 MiB and 3 passes; the 27 FAQ documents are untouched.
+  - **Tests:** 40 new (1174 in all), including the script against a real migrated database and real argon2. 40 behaviours were broken on purpose; the tests noticed every one.
 - **13.2 Tokens and roles in the backend**
   - `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me`. Access token 15 minutes, refresh token 14 days, replaced at every use and stored only as a hash. If an old one is used again, that whole login is ended.
   - `api/deps.py`: tenant and user come from the token. `X-Tenant-ID` and `X-User-ID` are no longer read, also not for the logs.

@@ -39,6 +39,7 @@ from kbbot.application.sql.schema_catalog import (
     SchemaCatalog,
 )
 from kbbot.application.sql.validator import SQLValidator
+from kbbot.application.users.manage_users import CreateUser, SetPassword
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob, RetrievedChunk
@@ -54,10 +55,12 @@ from kbbot.domain.ports import (
     KnowledgeRepository,
     LLMPort,
     ParserPort,
+    PasswordHasherPort,
     RerankerPort,
     SchemaAnnotationRepository,
     ShopDatabasePort,
     TenantRepository,
+    UserRepository,
     WebFetcherPort,
 )
 from kbbot.infrastructure.clock import SystemClock
@@ -71,6 +74,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlKnowledgeRepository,
     SqlSchemaAnnotationRepository,
     SqlTenantRepository,
+    SqlUserRepository,
 )
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
 from kbbot.infrastructure.http.fetcher import HttpxWebFetcher
@@ -88,6 +92,7 @@ from kbbot.infrastructure.parsing.pdf_parser import PypdfParser
 from kbbot.infrastructure.parsing.registry import ParserRegistry
 from kbbot.infrastructure.parsing.text_parser import TextParser
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
+from kbbot.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 from kbbot.infrastructure.storage.local_files import LocalFileStore
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
@@ -115,6 +120,7 @@ class Container:
     feedback: FeedbackRepository
     knowledge: KnowledgeRepository
     schema_annotations: SchemaAnnotationRepository
+    users: UserRepository
     llm: LLMPort
     embedder: EmbedderPort
     reranker: RerankerPort
@@ -126,6 +132,7 @@ class Container:
     shop: ShopDatabasePort
     migration_head: str | None = None
     clock: ClockPort = field(default_factory=SystemClock)
+    password_hasher: PasswordHasherPort = field(default_factory=Argon2PasswordHasher)
     scheduler: PeriodicScheduler = field(default_factory=PeriodicScheduler)
     # One lock table for every ingest/delete use case, so work on a document is serialised.
     document_locks: KeyedLock = field(default_factory=KeyedLock)
@@ -396,6 +403,16 @@ class Container:
             vectors=self.vector_store,
         )
 
+    @property
+    def create_user(self) -> CreateUser:
+        """A new login for an existing tenant (scripts/create_admin.py)."""
+        return CreateUser(users=self.users, hasher=self.password_hasher)
+
+    @property
+    def set_password(self) -> SetPassword:
+        """A new password for a login (scripts/create_admin.py --reset-password)."""
+        return SetPassword(users=self.users, hasher=self.password_hasher, clock=self.clock)
+
     def register_job_handlers(self) -> None:
         """Register every job kind; each job uses the ports wired at that moment."""
         for kind in self.ingestion_handlers.as_mapping():
@@ -538,6 +555,7 @@ async def build_container(settings: Settings) -> Container:
         feedback=SqlFeedbackRepository(sessions),
         knowledge=SqlKnowledgeRepository(sessions),
         schema_annotations=SqlSchemaAnnotationRepository(sessions),
+        users=SqlUserRepository(sessions),
         llm=build_llm(settings),
         embedder=BgeM3Embedder(
             model_name=settings.embedding.model_name,

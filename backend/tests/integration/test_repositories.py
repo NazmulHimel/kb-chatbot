@@ -3,10 +3,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from kbbot.core.errors import Conflict, NotFound
 from kbbot.domain.models import (
     Chunk,
     Citation,
@@ -26,10 +27,12 @@ from kbbot.domain.models import (
     SourceType,
     SQLExample,
     Tenant,
+    User,
+    UserRole,
     VerifiedAnswer,
     freeze,
 )
-from kbbot.infrastructure.db.models import MessageRow
+from kbbot.infrastructure.db.models import MessageRow, RefreshTokenRow, UserRow
 from kbbot.infrastructure.db.repositories import (
     SqlConversationRepository,
     SqlDocumentRepository,
@@ -38,6 +41,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlKnowledgeRepository,
     SqlSchemaAnnotationRepository,
     SqlTenantRepository,
+    SqlUserRepository,
 )
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -465,3 +469,104 @@ async def test_schema_annotations(sessions: Sessions) -> None:
     assert [a.column_name for a in await repo.list_annotations("t1")] == ["total"]
     with pytest.raises(ValueError, match="belong"):
         await repo.replace_table_annotations("t1", "customers", [note(None, "wrong table")])
+
+
+# --------------------------------------------------------------------------- users
+
+
+def _user(email: str = "ana@example.com", tenant_id: str = "t1", **changes: Any) -> User:
+    return User(tenant_id=tenant_id, email=email, password_hash="$argon2id$x", **changes)
+
+
+async def test_user_roundtrip(sessions: Sessions) -> None:
+    repo = SqlUserRepository(sessions)
+    admin = _user(role=UserRole.ADMIN)
+    await repo.add(admin)
+
+    assert await repo.get("t1", admin.id) == admin
+    assert await repo.get_by_email("ana@example.com") == admin
+    assert await repo.get("t2", admin.id) is None  # another tenant cannot see it
+    assert await repo.get("t1", "missing") is None
+    assert await repo.get_by_email("nobody@example.com") is None
+
+
+async def test_user_email_is_unique_across_tenants(sessions: Sessions) -> None:
+    repo = SqlUserRepository(sessions)
+    await repo.add(_user())
+
+    with pytest.raises(Conflict):
+        await repo.add(_user(tenant_id="t2"))
+
+    await repo.add(_user("bo@example.com", tenant_id="t2"))  # the session is still usable
+
+
+async def test_user_save_changes_role_activity_and_hash(sessions: Sessions) -> None:
+    repo = SqlUserRepository(sessions)
+    user = _user()
+    await repo.add(user)
+    later = user.updated_at + timedelta(hours=1)
+    changed = replace(
+        user, role=UserRole.ADMIN, active=False, password_hash="$argon2id$y", updated_at=later
+    )
+
+    await repo.save(changed)
+
+    assert await repo.get("t1", user.id) == changed
+
+
+async def test_user_save_needs_the_stored_user_of_that_tenant(sessions: Sessions) -> None:
+    repo = SqlUserRepository(sessions)
+    user = _user()
+    with pytest.raises(NotFound):
+        await repo.save(user)
+    await repo.add(user)
+    with pytest.raises(NotFound):
+        await repo.save(replace(user, tenant_id="t2", password_hash="$argon2id$stolen"))
+    assert await repo.get("t1", user.id) == user
+
+
+async def test_user_count_by_role(sessions: Sessions) -> None:
+    repo = SqlUserRepository(sessions)
+    await repo.add(_user("a@example.com", role=UserRole.ADMIN))
+    await repo.add(_user("b@example.com"))
+    await repo.add(_user("c@example.com", tenant_id="t2", role=UserRole.ADMIN))
+
+    assert await repo.count("t1") == 2
+    assert await repo.count("t1", role=UserRole.ADMIN) == 1
+    assert await repo.count("t1", role=UserRole.USER) == 1
+    assert await repo.count("t3") == 0
+
+
+async def test_refresh_tokens_go_with_their_user(sessions: Sessions) -> None:
+    repo = SqlUserRepository(sessions)
+    user = _user()
+    await repo.add(user)
+    async with sessions.begin() as session:
+        session.add(
+            RefreshTokenRow(
+                id="r1",
+                tenant_id="t1",
+                user_id=user.id,
+                family_id="f1",
+                token_hash="0" * 64,
+                expires_at=datetime(2027, 1, 5, tzinfo=UTC),
+            )
+        )
+    async with sessions.begin() as session:
+        duplicate = RefreshTokenRow(
+            id="r2",
+            tenant_id="t1",
+            user_id=user.id,
+            family_id="f1",
+            token_hash="0" * 64,
+            expires_at=datetime(2027, 1, 5, tzinfo=UTC),
+        )
+        session.add(duplicate)
+        with pytest.raises(IntegrityError):  # a token hash is stored once
+            await session.flush()
+        await session.rollback()
+
+    async with sessions.begin() as session:
+        await session.execute(delete(UserRow).where(UserRow.id == user.id))
+    async with sessions() as session:
+        assert (await session.scalars(select(RefreshTokenRow))).all() == []
