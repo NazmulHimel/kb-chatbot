@@ -44,6 +44,7 @@ from kbbot.domain.models import (
     VectorHit,
     VectorRecord,
     VerifiedAnswer,
+    WidgetKey,
     freeze,
     utcnow,
 )
@@ -848,3 +849,28 @@ class InMemoryRefreshTokenRepository:
         for key in gone:
             del self.items[key]
         return len(gone)
+
+
+class InMemoryWidgetKeyRepository:
+    def __init__(self) -> None:
+        self.items: dict[str, WidgetKey] = {}
+
+    async def add(self, key: WidgetKey) -> None:
+        self.items[key.id] = key
+
+    async def get(self, tenant_id: str, key_id: str) -> WidgetKey | None:
+        key = self.items.get(key_id)
+        return key if key and key.tenant_id == tenant_id else None
+
+    async def get_by_public_key(self, public_key: str) -> WidgetKey | None:
+        return next((k for k in self.items.values() if k.public_key == public_key), None)
+
+    async def list(self, tenant_id: str) -> list[WidgetKey]:
+        keys = [k for k in self.items.values() if k.tenant_id == tenant_id]
+        return sorted(keys, key=lambda k: (k.created_at, k.id), reverse=True)
+
+    async def save(self, key: WidgetKey) -> None:
+        stored = self.items.get(key.id)
+        if stored is None or stored.tenant_id != key.tenant_id:
+            raise NotFound("Widget key not found")
+        self.items[key.id] = key

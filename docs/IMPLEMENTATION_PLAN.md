@@ -6,9 +6,9 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 
 - Phase 1, Prompts 1-5: implemented and committed.
 - Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete; the real dataset load works since the fix of 2026-12-22 (see below). Prompt 9 (chat orchestration) is complete: 9.1 (guardrails and PII masking), 9.2 (follow-up rewriting), 9.3 (router), 9.4 (answer use case) and 9.5 (chat API with SSE). Prompt 10 (learning loop) is complete: 10.1 (feedback and auto-approval), 10.2 (review), 10.3 (gap report) and 10.4 (re-sync and scheduler). All code of Phase 2 is done. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 1351 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
-- Frontend quality gate: `npm run check` in `frontend/` (needs Node 24) passes with 266 tests. Browser tests: `npm run e2e` (5 tests; starts the backend with fake models and a test user, and a production build itself). 4 pass; the widget test is marked `fixme` until widget keys (13.4), because widget visitors are not logged in.
-- Identity since 13.2: tenant, user and role come only from the access token (`Authorization: Bearer …`, from `POST /api/v1/auth/login`). `X-Tenant-ID` and `X-User-ID` are no longer read. Since 13.3 the site keeps both tokens in `httpOnly` cookies and its forwarding route adds the access token; `/chat` needs a login, `/admin` an admin.
+- Backend quality gate: Ruff passes, strict MyPy passes, 1458 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
+- Frontend quality gate: `npm run check` in `frontend/` (needs Node 24) passes with 311 tests. Browser tests: `npm run e2e` (7 tests; starts the backend with fake models, a test user and a widget key, and a production build itself). All pass.
+- Identity since 13.2: tenant, user and role come only from the access token (`Authorization: Bearer …`, from `POST /api/v1/auth/login`). `X-Tenant-ID` and `X-User-ID` are no longer read. Since 13.3 the site keeps both tokens in `httpOnly` cookies and its forwarding route adds the access token; `/chat` needs a login, `/admin` an admin. Since 13.4 the widget needs a widget key (`data-key`); its visitors get a 30-minute visitor token and answers from documents only, unless the key allows shop data.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
 - ML dependencies: optional `ml` extra; install separately with `backend\tasks.ps1 install-ml`.
@@ -109,7 +109,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 - [x] 13.1 Users and first admin.
 - [x] 13.2 Tokens and roles in the backend.
 - [x] 13.3 Login in the frontend.
-- [ ] 13.4 Widget keys.
+- [x] 13.4 Widget keys.
 - [ ] 13.5 Hardening (rate limits, headers, production checks, personal columns in SQL).
 
 ### Prompt 12 — Admin panel
@@ -135,9 +135,9 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-13.4, widget keys, on the branch `feature/phase-03`. Until then the widget gets 401 from the backend: its visitors are not logged in.
+13.5, hardening, on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
 
-**Still open for the user (checked read-only on 2026-12-22, after 13.3):** `data/app.db` is at revision 0006 without a `users` table, so nobody can log in on the real data yet. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe -m alembic upgrade head` (0006 → 0007), then `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
+**Still open for the user (checked read-only on 2026-12-23, after 13.4):** `data/app.db` is at revision 0006 without a `users` table, so nobody can log in on the real data yet. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe -m alembic upgrade head` (0006 → 0008), then `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 
 Do not put the server on the internet before 13.5: there are no rate limits apart from failed logins, no security headers, and production does not yet refuse a missing token secret.
 

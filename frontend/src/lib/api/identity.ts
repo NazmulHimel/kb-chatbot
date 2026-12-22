@@ -6,24 +6,27 @@
  * login page instead of showing an error in one corner.
  *
  * The widget runs in an iframe on other sites, where browsers do not send this site's
- * cookies. It keeps its own visitor id in the iframe's storage and sends it with every call
- * as {@link WIDGET_VISITOR_HEADER}. The forwarding route ignores it since login (13.3); widget
- * keys (13.4) turn it into a visitor token.
+ * cookies, and its visitors have no login. It gets a short-lived visitor token for its widget
+ * key instead (`features/widget/widget-session.ts`) and sends it with every call as
+ * {@link WIDGET_TOKEN_HEADER}. The forwarding route then uses that token and no cookies.
  */
 
-export const WIDGET_VISITOR_HEADER = "x-kbbot-widget-visitor";
+export const WIDGET_TOKEN_HEADER = "x-kbbot-widget-token";
 
-let widgetVisitor: string | null = null;
+/** Gives a valid visitor token, renewing it when needed; throws if there is none. */
+export type WidgetTokenSource = () => Promise<string>;
+
+let widgetToken: WidgetTokenSource | null = null;
 let unauthenticated: (() => void) | null = null;
 
-/** Called once by the widget, before its first call. */
-export function setWidgetVisitorId(id: string | null): void {
-  widgetVisitor = id;
+/** Called by the widget before its first call; null when it goes away. */
+export function setWidgetTokenSource(source: WidgetTokenSource | null): void {
+  widgetToken = source;
 }
 
 /** Headers to add to every call to the forwarding route. */
-export function identityHeaders(): Record<string, string> {
-  return widgetVisitor ? { [WIDGET_VISITOR_HEADER]: widgetVisitor } : {};
+export async function identityHeaders(): Promise<Record<string, string>> {
+  return widgetToken ? { [WIDGET_TOKEN_HEADER]: await widgetToken() } : {};
 }
 
 /** What to do when the backend says there is no login; null to do nothing. */

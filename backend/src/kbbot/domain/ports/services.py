@@ -146,8 +146,11 @@ class AccessTokenPort(Protocol):
         """How long a token is valid."""
         ...
 
-    def issue(self, principal: Principal, now: datetime) -> str:
-        """A token for ``principal`` that expires after the configured time."""
+    def issue(
+        self, principal: Principal, now: datetime, *, lifetime: timedelta | None = None
+    ) -> str:
+        """A token for ``principal`` that expires after ``lifetime``, by default the
+        configured time."""
         ...
 
     def read(self, token: str, now: datetime) -> Principal:

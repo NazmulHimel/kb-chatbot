@@ -59,15 +59,24 @@ def bearer(
     *,
     tenant_id: str = "demo",
     role: UserRole = UserRole.ADMIN,
+    widget_key_id: str | None = None,
+    shop_data: bool = True,
 ) -> dict[str, str]:
     """An ``Authorization`` header for this caller, signed by the running app.
 
-    Access tokens need no stored user, so tests name any user and tenant they like.
+    Access tokens need no stored user, so tests name any user and tenant they like. With
+    ``widget_key_id`` the caller is a widget visitor (give ``role=UserRole.USER``).
     """
     if isinstance(target, TestClient):
         target = cast(FastAPI, target.app)
     container = target if isinstance(target, Container) else target.state.container
-    principal = Principal(tenant_id=tenant_id, user_id=user_id, role=role)
+    principal = Principal(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        role=role,
+        widget_key_id=widget_key_id,
+        shop_data=shop_data,
+    )
     token = container.access_tokens.issue(principal, container.clock.now())
     return {"Authorization": f"Bearer {token}"}
 

@@ -12,6 +12,7 @@ from kbbot.domain.ports.repositories import (
     SchemaAnnotationRepository,
     TenantRepository,
     UserRepository,
+    WidgetKeyRepository,
 )
 from kbbot.domain.ports.services import (
     AccessTokenPort,
@@ -52,4 +53,5 @@ __all__ = [
     "UserRepository",
     "VectorStorePort",
     "WebFetcherPort",
+    "WidgetKeyRepository",
 ]

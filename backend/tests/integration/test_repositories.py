@@ -33,6 +33,7 @@ from kbbot.domain.models import (
     VerifiedAnswer,
     freeze,
 )
+from kbbot.domain.models import WidgetKey as _WidgetKey
 from kbbot.infrastructure.db.models import MessageRow, RefreshTokenRow, UserRow
 from kbbot.infrastructure.db.repositories import (
     SqlConversationRepository,
@@ -44,6 +45,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlSchemaAnnotationRepository,
     SqlTenantRepository,
     SqlUserRepository,
+    SqlWidgetKeyRepository,
 )
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -665,3 +667,55 @@ async def test_expired_refresh_tokens_are_deleted(sessions: Sessions) -> None:
     assert await repo.delete_expired(T0 + timedelta(days=1)) == 1
     assert await repo.get_by_hash(f"{1:064x}") is None
     assert await repo.get_by_hash(f"{2:064x}") is not None
+
+
+def _widget_key(tenant: str = "demo", n: int = 1, **changes: Any) -> _WidgetKey:
+    fields: dict[str, Any] = {
+        "tenant_id": tenant,
+        "name": f"Site {n}",
+        "allowed_origins": ("https://shop.example", "http://localhost:3299"),
+        "created_at": T0 + timedelta(minutes=n),
+        "updated_at": T0 + timedelta(minutes=n),
+    }
+    return _WidgetKey(**(fields | changes))
+
+
+async def test_widget_keys(sessions: Sessions) -> None:
+    repo = SqlWidgetKeyRepository(sessions)
+    first, second, other = _widget_key(n=1), _widget_key(n=2), _widget_key("acme", n=3)
+    for key in (first, second, other):
+        await repo.add(key)
+
+    assert await repo.get("demo", first.id) == first
+    assert await repo.get("acme", first.id) is None
+    # The public key alone finds a key of any tenant; the order of the sites is kept.
+    found = await repo.get_by_public_key(other.public_key)
+    assert found == other
+    assert found is not None
+    assert found.allowed_origins == ("https://shop.example", "http://localhost:3299")
+    assert await repo.get_by_public_key("wk_" + "x" * 24) is None
+    assert await repo.list("demo") == [second, first]
+
+    changed = replace(
+        first,
+        name="Renamed",
+        allowed_origins=("https://www.shop.example",),
+        allow_shop_data=True,
+        active=False,
+        updated_at=T0 + timedelta(hours=1),
+    )
+    await repo.save(changed)
+    assert await repo.get("demo", first.id) == changed
+
+    with pytest.raises(NotFound):
+        await repo.save(replace(other, tenant_id="demo"))
+    with pytest.raises(NotFound):
+        await repo.save(_widget_key(n=9))
+
+
+async def test_a_public_key_is_unique(sessions: Sessions) -> None:
+    repo = SqlWidgetKeyRepository(sessions)
+    first = _widget_key()
+    await repo.add(first)
+    with pytest.raises(IntegrityError):
+        await repo.add(_widget_key("acme", n=2, public_key=first.public_key))

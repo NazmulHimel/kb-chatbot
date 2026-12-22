@@ -24,7 +24,10 @@ PUBLIC = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/logout"),
+    ("GET", "/api/v1/widget/keys/{public_key}"),
+    ("POST", "/api/v1/widget/sessions"),
 }
+VISITOR = "visitor:0190a5b2-7c3d-4e5f-8a9b-0c1d2e3f4a5b"
 ADMIN_ONLY = ("/api/v1/admin/", "/api/v1/sources", "/api/v1/documents", "/api/v1/jobs")
 
 # Routes only: building the app touches no database, and the lifespan does not run here.
@@ -77,6 +80,7 @@ def test_the_route_list_is_complete() -> None:
     assert ("GET", "/api/v1/auth/me") in USER_ROUTES
     assert ("POST", "/api/v1/chat") in USER_ROUTES
     assert ("DELETE", "/api/v1/sources/{source_id}") in ADMIN_ROUTES
+    assert ("POST", "/api/v1/admin/widget-keys") in ADMIN_ROUTES
 
 
 def test_the_schema_shows_which_routes_need_a_token() -> None:
@@ -107,6 +111,29 @@ def test_users_cannot_use_admin_routes(client: TestClient, method: str, path: st
     assert response.json()["type"].endswith("forbidden")
 
 
+@pytest.mark.parametrize(("method", "path"), ADMIN_ROUTES)
+def test_widget_visitors_cannot_use_admin_routes(
+    client: TestClient, method: str, path: str
+) -> None:
+    for shop_data in (False, True):
+        headers = bearer(
+            client, VISITOR, role=UserRole.USER, widget_key_id="k1", shop_data=shop_data
+        )
+        assert call(client, method, path, headers) == 403, path
+
+
+@pytest.mark.parametrize(("method", "path"), USER_ROUTES)
+def test_widget_visitors_get_past_the_door_of_user_routes(
+    client: TestClient, method: str, path: str
+) -> None:
+    headers = bearer(client, VISITOR, role=UserRole.USER, widget_key_id="k1", shop_data=False)
+    status = call(client, method, path, headers)
+    if path == "/api/v1/auth/me":
+        assert status == 401  # a visitor is no stored user: "who am I" has no answer
+    else:
+        assert status not in (401, 403), (path, status)
+
+
 @pytest.mark.parametrize(("method", "path"), USER_ROUTES)
 def test_users_and_admins_get_past_the_door_of_user_routes(
     client: TestClient, member: str, method: str, path: str
@@ -126,5 +153,11 @@ def test_admins_get_past_the_door_of_admin_routes(client: TestClient) -> None:
 def test_public_routes_need_no_token(client: TestClient) -> None:
     assert call(client, "GET", "/api/v1/health", {}) == 200
     # Without a body they are malformed, not forbidden.
-    for path in ("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"):
+    for path in (
+        "/api/v1/auth/login",
+        "/api/v1/auth/refresh",
+        "/api/v1/auth/logout",
+        "/api/v1/widget/sessions",
+    ):
         assert client.post(path).status_code == 422
+    assert call(client, "GET", "/api/v1/widget/keys/wk_unknown1234567890ab", {}) == 404

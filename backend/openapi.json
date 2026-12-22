@@ -173,13 +173,98 @@
         ]
       }
     },
+    "/api/v1/widget/keys/{public_key}": {
+      "get": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Get Widget Key",
+        "description": "The sites that may embed the widget with this key, for `frame-ancestors`. 404 for an\nunknown or turned-off key. The sites are public anyway: they show the widget.",
+        "operationId": "get_widget_key_api_v1_widget_keys__public_key__get",
+        "parameters": [
+          {
+            "name": "public_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Public Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetKeyPublic"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/widget/sessions": {
+      "post": {
+        "tags": [
+          "widget"
+        ],
+        "summary": "Start Widget Session",
+        "description": "A short-lived visitor token for the widget on an allowed site. 404 for an unknown or\nturned-off key, 403 for a site the key does not allow.",
+        "operationId": "start_widget_session_api_v1_widget_sessions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetSessionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetSessionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chat": {
       "post": {
         "tags": [
           "chat"
         ],
         "summary": "Chat",
-        "description": "Answer a question as server-sent events: `meta`, then `sql` if shop data is used,\n`token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends\nthe stream with `error`; an unknown conversation is a normal 404.",
+        "description": "Answer a question as server-sent events: `meta`, then `sql` if shop data is used,\n`token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends\nthe stream with `error`; an unknown conversation is a normal 404. Widget visitors get\nanswers from the documents only, unless their widget key allows shop data.",
         "operationId": "chat_api_v1_chat_post",
         "requestBody": {
           "content": {
@@ -1627,6 +1712,136 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/admin/widget-keys": {
+      "get": {
+        "tags": [
+          "admin: widget"
+        ],
+        "summary": "List Widget Keys",
+        "description": "The tenant's widget keys, newest first, turned-off ones included.",
+        "operationId": "list_widget_keys_api_v1_admin_widget_keys_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetKeyList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin: widget"
+        ],
+        "summary": "Create Widget Key",
+        "description": "A new key. Visitors get answers from documents only unless `allow_shop_data` is true;\nturn that on only for internal sites. 422 for a site that is not like\n`https://shop.example`.",
+        "operationId": "create_widget_key_api_v1_admin_widget_keys_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetKeyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/widget-keys/{key_id}": {
+      "patch": {
+        "tags": [
+          "admin: widget"
+        ],
+        "summary": "Update Widget Key",
+        "description": "Change a key; `active: false` turns it off. Visitor tokens it gave out stay valid until\nthey expire. 404 for a key of another tenant.",
+        "operationId": "update_widget_key_api_v1_admin_widget_keys__key_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetKeyPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetKeyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -3528,6 +3743,240 @@
         ],
         "title": "VerifiedAnswerOut",
         "description": "A question and its answer, reused for similar questions once approved."
+      },
+      "WidgetKeyIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Allowed Origins"
+          },
+          "allow_shop_data": {
+            "type": "boolean",
+            "title": "Allow Shop Data",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "allowed_origins"
+        ],
+        "title": "WidgetKeyIn",
+        "description": "A new widget key. Sites are written like `https://shop.example`, without a path."
+      },
+      "WidgetKeyList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetKeyOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "WidgetKeyList"
+      },
+      "WidgetKeyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "public_key": {
+            "type": "string",
+            "title": "Public Key"
+          },
+          "allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Origins"
+          },
+          "allow_shop_data": {
+            "type": "boolean",
+            "title": "Allow Shop Data"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "public_key",
+          "allowed_origins",
+          "allow_shop_data",
+          "active",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "WidgetKeyOut",
+        "description": "A widget key. `public_key` goes into the embedding page as `data-key`."
+      },
+      "WidgetKeyPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "allowed_origins": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 20,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Origins"
+          },
+          "allow_shop_data": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Shop Data"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "WidgetKeyPatch",
+        "description": "Only the fields given change. `active: false` turns the key off."
+      },
+      "WidgetKeyPublic": {
+        "properties": {
+          "allowed_origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Origins"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed_origins"
+        ],
+        "title": "WidgetKeyPublic",
+        "description": "What the chat's own server needs to let the widget be framed: the allowed sites."
+      },
+      "WidgetSessionIn": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Key"
+          },
+          "origin": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Origin"
+          },
+          "visitor_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Visitor Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "origin",
+          "visitor_id"
+        ],
+        "title": "WidgetSessionIn",
+        "description": "The widget's key, the site it is embedded in, and the visitor's own random id."
+      },
+      "WidgetSessionOut": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "allow_shop_data": {
+            "type": "boolean",
+            "title": "Allow Shop Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "expires_at",
+          "allow_shop_data"
+        ],
+        "title": "WidgetSessionOut",
+        "description": "A visitor token: send it as `Authorization: Bearer …`; ask again when it expires."
       }
     },
     "securitySchemes": {

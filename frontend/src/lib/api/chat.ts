@@ -89,7 +89,7 @@ export async function* streamChat(
     headers: {
       "content-type": "application/json",
       accept: "text/event-stream",
-      ...identityHeaders(),
+      ...(await identityHeaders()),
     },
     body: JSON.stringify(request),
     signal,

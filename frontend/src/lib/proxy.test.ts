@@ -114,6 +114,45 @@ describe("forward", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("sends the widget's visitor token instead, and leaves the login cookies alone", async () => {
+    const { backend, refresh, response } = call(
+      ["chat"],
+      {
+        method: "POST",
+        body: "{}",
+        headers: {
+          "x-kbbot-widget-token": "e30.eyJzdWIiOiJ2In0.c2ln-_",
+          cookie: "kbbot_access=access-1; kbbot_refresh=refresh-1",
+        },
+      },
+      fakeBackend(() => Response.json({}, { status: 401 })),
+    );
+    const answer = await response;
+    expect(sent(backend).headers.get("authorization")).toBe("Bearer e30.eyJzdWIiOiJ2In0.c2ln-_");
+    expect(sent(backend).headers.has("x-kbbot-widget-token")).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(setCookies(answer)).toEqual([]); // a refused visitor token ends no login
+  });
+
+  it.each([
+    ["no token yet", ""],
+    ["not a token", "Bearer x"],
+    ["a token and more", "a.b.c, d.e.f"],
+    ["too long", `a.${"b".repeat(4096)}.c`],
+  ])("sends no login at all for a widget with %s", async (_, value) => {
+    const { backend, refresh, response } = call(["widget", "sessions"], {
+      method: "POST",
+      body: "{}",
+      headers: {
+        "x-kbbot-widget-token": value,
+        cookie: "kbbot_access=access-1; kbbot_refresh=refresh-1",
+      },
+    });
+    expect(setCookies(await response)).toEqual([]);
+    expect(sent(backend).headers.has("authorization")).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("renews an expired login first and stores the new pair", async () => {
     const { backend, refresh, response } = call(["conversations"], {
       headers: { cookie: "kbbot_refresh=refresh-1" },

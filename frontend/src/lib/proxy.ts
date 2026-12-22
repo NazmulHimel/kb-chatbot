@@ -1,5 +1,6 @@
 import "server-only";
 
+import { WIDGET_TOKEN_HEADER } from "./api/identity";
 import { describe, type Login } from "./auth/backend";
 import { isCrossSite } from "./auth/origin";
 import {
@@ -8,6 +9,7 @@ import {
   isSecure,
   readSession,
   sessionCookies,
+  type SessionTokens,
 } from "./auth/session";
 import { backendUnavailable, crossSiteRefused, problem } from "./responses";
 
@@ -17,8 +19,11 @@ import { backendUnavailable, crossSiteRefused, problem } from "./responses";
  * The browser only talks to this site: no CORS, and the backend's address stays on the server.
  * This is the one place that says who is asking: the access token from the login cookie, as
  * `Authorization`. Without one, the refresh cookie is swapped for a new pair first; the
- * backend refuses the call if there is no login. Identity headers the browser sends are
- * dropped, and changing requests from other sites are refused (CSRF). Bodies pass through as
+ * backend refuses the call if there is no login. The widget sends its visitor token in
+ * {@link WIDGET_TOKEN_HEADER} instead: then that token is used and cookies are neither read
+ * nor set, so a widget on the chat's own site never acts with the login of whoever is logged
+ * in there. Other identity headers the browser sends are dropped, and changing requests from
+ * other sites are refused (CSRF). Bodies pass through as
  * streams in both directions, so uploads are not held in memory and an answer reaches the
  * browser piece by piece.
  */
@@ -35,6 +40,9 @@ const RESPONSE_HEADERS = [
 ];
 /** They answer with tokens, which must not reach page scripts: `/api/auth/*` is the way in. */
 const TOKEN_ENDPOINTS = new Set(["login", "refresh", "logout"]);
+/** The shape of a JWT, and not longer than the backend accepts; anything else is no token. */
+const WIDGET_TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const MAX_TOKEN_LENGTH = 4096;
 
 export interface ForwardOptions {
   /** The backend, without a slash at the end. */
@@ -63,9 +71,13 @@ export async function forward(
   const incoming = new URL(request.url);
   const target = `${apiUrl}/api/v1/${path.map(encodeURIComponent).join("/")}${incoming.search}`;
   const secure = isSecure(request);
-  const session = readSession(request.headers.get("cookie"));
+  const widgetToken = request.headers.get(WIDGET_TOKEN_HEADER);
+  const session: SessionTokens =
+    widgetToken === null
+      ? readSession(request.headers.get("cookie"))
+      : { access: undefined, refresh: undefined };
 
-  let token = session.access;
+  let token = widgetToken === null ? session.access : asWidgetToken(widgetToken);
   const cookies: string[] = [];
   if (!token && session.refresh) {
     let login: Login | null;
@@ -126,4 +138,8 @@ export async function forward(
     statusText: upstream.statusText,
     headers: responseHeaders,
   });
+}
+
+function asWidgetToken(value: string): string | undefined {
+  return value.length <= MAX_TOKEN_LENGTH && WIDGET_TOKEN.test(value) ? value : undefined;
 }

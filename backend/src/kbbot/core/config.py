@@ -195,6 +195,8 @@ class AuthSettings(BaseModel):
     # Wrong passwords for one e-mail before each further try has to wait (1 s, 2 s, 4 s ...).
     free_login_failures: int = Field(default=5, gt=0)
     max_login_wait_seconds: int = Field(default=900, gt=0)
+    # Visitor tokens of the embedded widget; it asks for a new one with its key when it ends.
+    widget_token_minutes: int = Field(default=30, gt=0)
 
     @field_validator("secret_key", mode="before")
     @classmethod

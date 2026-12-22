@@ -14,7 +14,8 @@ export const api = createClient<paths>({
   baseUrl: globalThis.location?.origin ?? "",
   // Looked up at each call rather than once, so tests can replace it.
   fetch: async (request) => {
-    for (const [name, value] of Object.entries(identityHeaders())) request.headers.set(name, value);
+    const identity = await identityHeaders();
+    for (const [name, value] of Object.entries(identity)) request.headers.set(name, value);
     const response = await globalThis.fetch(request);
     noticeResponse(response);
     return response;

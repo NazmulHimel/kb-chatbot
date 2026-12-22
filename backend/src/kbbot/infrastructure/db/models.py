@@ -229,6 +229,24 @@ class UserRow(TimestampMixin, Base):
     active: Mapped[bool] = mapped_column(default=True, server_default=true())
 
 
+class WidgetKeyRow(TimestampMixin, Base):
+    """Embeddings of the chat on other websites. The public key alone names the tenant."""
+
+    __tablename__ = "widget_keys"
+    __table_args__ = (
+        Index("uq_widget_keys_public_key", "public_key", unique=True),
+        Index("ix_widget_keys_tenant", "tenant_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(36))
+    public_key: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(100))
+    allowed_origins: Mapped[list[str]] = mapped_column(JSON, default=list)
+    allow_shop_data: Mapped[bool] = mapped_column(default=False, server_default=false())
+    active: Mapped[bool] = mapped_column(default=True, server_default=true())
+
+
 class RefreshTokenRow(TimestampMixin, Base):
     """Refresh tokens, stored only as a hash (used from 13.2).
 

@@ -49,6 +49,11 @@ from kbbot.application.sql.schema_catalog import (
 )
 from kbbot.application.sql.validator import SQLValidator
 from kbbot.application.users.manage_users import CreateUser, SetPassword
+from kbbot.application.widget.widget_keys import (
+    CreateWidgetKey,
+    StartWidgetSession,
+    UpdateWidgetKey,
+)
 from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob, RetrievedChunk
@@ -73,6 +78,7 @@ from kbbot.domain.ports import (
     TenantRepository,
     UserRepository,
     WebFetcherPort,
+    WidgetKeyRepository,
 )
 from kbbot.infrastructure.clock import SystemClock
 from kbbot.infrastructure.db.engine import create_engine, create_session_factory, ping
@@ -87,6 +93,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlSchemaAnnotationRepository,
     SqlTenantRepository,
     SqlUserRepository,
+    SqlWidgetKeyRepository,
 )
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
 from kbbot.infrastructure.http.fetcher import HttpxWebFetcher
@@ -136,6 +143,7 @@ class Container:
     users: UserRepository
     refresh_tokens: RefreshTokenRepository
     access_tokens: AccessTokenPort
+    widget_keys: WidgetKeyRepository
     login_state: LoginState
     llm: LLMPort
     embedder: EmbedderPort
@@ -470,6 +478,26 @@ class Container:
         """End a login (POST /auth/logout)."""
         return LogOut(self.refresh_tokens, self.clock)
 
+    @property
+    def create_widget_key(self) -> CreateWidgetKey:
+        """A new widget key (POST /admin/widget-keys)."""
+        return CreateWidgetKey(self.widget_keys, self.clock)
+
+    @property
+    def update_widget_key(self) -> UpdateWidgetKey:
+        """Change or turn off a widget key (PATCH /admin/widget-keys/{id})."""
+        return UpdateWidgetKey(self.widget_keys, self.clock)
+
+    @property
+    def start_widget_session(self) -> StartWidgetSession:
+        """A visitor token for the widget (POST /widget/sessions)."""
+        return StartWidgetSession(
+            self.widget_keys,
+            self.access_tokens,
+            self.clock,
+            lifetime=timedelta(minutes=self.settings.auth.widget_token_minutes),
+        )
+
     def register_job_handlers(self) -> None:
         """Register every job kind; each job uses the ports wired at that moment."""
         for kind in self.ingestion_handlers.as_mapping():
@@ -625,6 +653,7 @@ async def build_container(settings: Settings) -> Container:
         users=SqlUserRepository(sessions),
         refresh_tokens=SqlRefreshTokenRepository(sessions),
         access_tokens=build_access_tokens(settings),
+        widget_keys=SqlWidgetKeyRepository(sessions),
         login_state=LoginState(
             LoginAttempts(
                 free_failures=settings.auth.free_login_failures,

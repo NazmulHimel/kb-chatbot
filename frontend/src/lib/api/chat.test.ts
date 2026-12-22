@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { type ChatEvent, ChatStreamError, streamChat } from "./chat";
-import { setWidgetVisitorId } from "./identity";
+import { setWidgetTokenSource } from "./identity";
 import { ApiError } from "./problem";
 
 const encoder = new TextEncoder();
@@ -45,7 +45,7 @@ async function collect(events: AsyncIterable<ChatEvent>): Promise<ChatEvent[]> {
   return seen;
 }
 
-afterEach(() => setWidgetVisitorId(null));
+afterEach(() => setWidgetTokenSource(null));
 
 describe("streamChat", () => {
   it("posts the question and yields the events up to done", async () => {
@@ -64,15 +64,15 @@ describe("streamChat", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ question: "ফেরত?", conversation_id: "c1" });
   });
 
-  it("says which widget visitor asks, once the widget has said so", async () => {
+  it("sends the widget's visitor token, once the widget has one", async () => {
     const asks = async () => {
       const fetch = fakeFetch(new Response(eventStream([frame(DONE)]), { headers: SSE_HEADERS }));
       await collect(streamChat({ question: "Hi" }, { fetch }));
-      return new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-kbbot-widget-visitor");
+      return new Headers(fetch.mock.calls[0]?.[1]?.headers).get("x-kbbot-widget-token");
     };
     expect(await asks()).toBeNull();
-    setWidgetVisitorId("w1");
-    expect(await asks()).toBe("w1");
+    setWidgetTokenSource(async () => "t1");
+    expect(await asks()).toBe("t1");
   });
 
   it("stops reading after the last event", async () => {

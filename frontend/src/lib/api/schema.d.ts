@@ -107,6 +107,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/widget/keys/{public_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Widget Key
+         * @description The sites that may embed the widget with this key, for `frame-ancestors`. 404 for an
+         *     unknown or turned-off key. The sites are public anyway: they show the widget.
+         */
+        get: operations["get_widget_key_api_v1_widget_keys__public_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/widget/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Widget Session
+         * @description A short-lived visitor token for the widget on an allowed site. 404 for an unknown or
+         *     turned-off key, 403 for a site the key does not allow.
+         */
+        post: operations["start_widget_session_api_v1_widget_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat": {
         parameters: {
             query?: never;
@@ -120,7 +162,8 @@ export interface paths {
          * Chat
          * @description Answer a question as server-sent events: `meta`, then `sql` if shop data is used,
          *     `token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends
-         *     the stream with `error`; an unknown conversation is a normal 404.
+         *     the stream with `error`; an unknown conversation is a normal 404. Widget visitors get
+         *     answers from the documents only, unless their widget key allows shop data.
          */
         post: operations["chat_api_v1_chat_post"];
         delete?: never;
@@ -653,6 +696,53 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/widget-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Widget Keys
+         * @description The tenant's widget keys, newest first, turned-off ones included.
+         */
+        get: operations["list_widget_keys_api_v1_admin_widget_keys_get"];
+        put?: never;
+        /**
+         * Create Widget Key
+         * @description A new key. Visitors get answers from documents only unless `allow_shop_data` is true;
+         *     turn that on only for internal sites. 422 for a site that is not like
+         *     `https://shop.example`.
+         */
+        post: operations["create_widget_key_api_v1_admin_widget_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/widget-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Widget Key
+         * @description Change a key; `active: false` turns it off. Visitor tokens it gave out stay valid until
+         *     they expire. 404 for a key of another tenant.
+         */
+        patch: operations["update_widget_key_api_v1_admin_widget_keys__key_id__patch"];
         trace?: never;
     };
 }
@@ -1576,6 +1666,103 @@ export interface components {
              */
             outdated: boolean;
         };
+        /**
+         * WidgetKeyIn
+         * @description A new widget key. Sites are written like `https://shop.example`, without a path.
+         */
+        WidgetKeyIn: {
+            /** Name */
+            name: string;
+            /** Allowed Origins */
+            allowed_origins: string[];
+            /**
+             * Allow Shop Data
+             * @default false
+             */
+            allow_shop_data?: boolean;
+        };
+        /** WidgetKeyList */
+        WidgetKeyList: {
+            /** Items */
+            items: components["schemas"]["WidgetKeyOut"][];
+        };
+        /**
+         * WidgetKeyOut
+         * @description A widget key. `public_key` goes into the embedding page as `data-key`.
+         */
+        WidgetKeyOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Public Key */
+            public_key: string;
+            /** Allowed Origins */
+            allowed_origins: string[];
+            /** Allow Shop Data */
+            allow_shop_data: boolean;
+            /** Active */
+            active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * WidgetKeyPatch
+         * @description Only the fields given change. `active: false` turns the key off.
+         */
+        WidgetKeyPatch: {
+            /** Name */
+            name?: string | null;
+            /** Allowed Origins */
+            allowed_origins?: string[] | null;
+            /** Allow Shop Data */
+            allow_shop_data?: boolean | null;
+            /** Active */
+            active?: boolean | null;
+        };
+        /**
+         * WidgetKeyPublic
+         * @description What the chat's own server needs to let the widget be framed: the allowed sites.
+         */
+        WidgetKeyPublic: {
+            /** Allowed Origins */
+            allowed_origins: string[];
+        };
+        /**
+         * WidgetSessionIn
+         * @description The widget's key, the site it is embedded in, and the visitor's own random id.
+         */
+        WidgetSessionIn: {
+            /** Key */
+            key: string;
+            /** Origin */
+            origin: string;
+            /** Visitor Id */
+            visitor_id: string;
+        };
+        /**
+         * WidgetSessionOut
+         * @description A visitor token: send it as `Authorization: Bearer …`; ask again when it expires.
+         */
+        WidgetSessionOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Allow Shop Data */
+            allow_shop_data: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -1718,6 +1905,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserOut"];
+                };
+            };
+        };
+    };
+    get_widget_key_api_v1_widget_keys__public_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetKeyPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_widget_session_api_v1_widget_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WidgetSessionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2561,6 +2812,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobList"];
+                };
+            };
+        };
+    };
+    list_widget_keys_api_v1_admin_widget_keys_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetKeyList"];
+                };
+            };
+        };
+    };
+    create_widget_key_api_v1_admin_widget_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WidgetKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetKeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_widget_key_api_v1_admin_widget_keys__key_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WidgetKeyPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetKeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -26,6 +26,7 @@ from kbbot.domain.models.sql import (
 from kbbot.domain.models.tenant import Tenant
 from kbbot.domain.models.user import User, UserRole, check_password, normalize_email
 from kbbot.domain.models.vector import VectorHit, VectorRecord
+from kbbot.domain.models.widget import WidgetKey, normalize_origin
 
 __all__ = [
     "Chunk",
@@ -71,8 +72,10 @@ __all__ = [
     "VectorHit",
     "VectorRecord",
     "VerifiedAnswer",
+    "WidgetKey",
     "check_password",
     "freeze",
     "normalize_email",
+    "normalize_origin",
     "utcnow",
 ]

@@ -1,8 +1,9 @@
 /*
  * KB Chatbot widget. Add it to any page:
  *
- *   <script src="https://<chat site>/embed.js" data-lang="en" defer></script>
+ *   <script src="https://<chat site>/embed.js" data-key="wk_..." data-lang="en" defer></script>
  *
+ * data-key: the public key of a widget key that allows this site (an admin creates it).
  * data-lang: "en" or "bn" (default "en"). Plain JavaScript without dependencies.
  *
  * The chat runs in an iframe from the chat's own site. The button and the frame live in a
@@ -17,7 +18,12 @@
   window.__kbbotWidget = true;
 
   var app = new URL(script.src, location.href).origin;
+  var key = script.getAttribute("data-key") || "";
   var lang = script.getAttribute("data-lang") === "bn" ? "bn" : "en";
+  if (!key) {
+    // The chat would only say that it is not available here.
+    console.warn("KB Chatbot: the script needs data-key, the public key of a widget key.");
+  }
   var texts = {
     en: { open: "Open the chat", close: "Close the chat", title: "Chat" },
     bn: { open: "চ্যাট খুলুন", close: "চ্যাট বন্ধ করুন", title: "চ্যাট" },
@@ -81,7 +87,14 @@
     if (!iframe) {
       iframe = document.createElement("iframe");
       iframe.title = texts.title;
-      iframe.src = app + "/widget?lang=" + lang + "&parent=" + encodeURIComponent(location.origin);
+      iframe.src =
+        app +
+        "/widget?key=" +
+        encodeURIComponent(key) +
+        "&lang=" +
+        lang +
+        "&parent=" +
+        encodeURIComponent(location.origin);
       frame.appendChild(iframe);
     }
     frame.hidden = false;

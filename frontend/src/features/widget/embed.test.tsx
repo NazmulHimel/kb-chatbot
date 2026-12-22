@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // Tests run from frontend/.
 const code = readFileSync(join(process.cwd(), "public", "embed.js"), "utf8");
 const APP = "http://app.test";
+const KEY = "wk_0123456789abcdefghij";
 
 /** Adds the script tag as a site would, and runs the script. */
-function embed(lang?: string) {
+function embed(lang?: string, key: string | null = KEY) {
   const script = document.createElement("script");
   script.src = `${APP}/embed.js`;
+  if (key !== null) script.dataset.key = key;
   if (lang) script.dataset.lang = lang;
   document.body.append(script);
   new Function(code)();
@@ -57,7 +59,7 @@ describe("embed.js", () => {
     expect(bubble).toHaveAttribute("aria-expanded", "true");
     expect(bubble).toHaveAttribute("aria-label", "Close the chat");
     expect(iframe()?.src).toBe(
-      `${APP}/widget?lang=en&parent=${encodeURIComponent(location.origin)}`,
+      `${APP}/widget?key=${KEY}&lang=en&parent=${encodeURIComponent(location.origin)}`,
     );
     expect(iframe()?.title).toBe("Chat");
 
@@ -117,8 +119,25 @@ describe("embed.js", () => {
     const { bubble, iframe } = embed("bn");
     expect(bubble).toHaveAttribute("aria-label", "চ্যাট খুলুন");
     bubble.click();
-    expect(iframe()?.src).toContain("/widget?lang=bn&");
+    expect(iframe()?.src).toContain("&lang=bn&");
     expect(iframe()?.title).toBe("চ্যাট");
+  });
+
+  it("says that it needs a key, and the chat says that it is not available", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { bubble, iframe } = embed(undefined, null);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("data-key"));
+    bubble.click();
+    expect(new URL(iframe()!.src).searchParams.get("key")).toBe("");
+    warn.mockRestore();
+  });
+
+  it("passes the key on as it is, without letting it change the address", () => {
+    const { bubble, iframe } = embed(undefined, "wk_a&parent=https://evil.example");
+    bubble.click();
+    const params = new URL(iframe()!.src).searchParams;
+    expect(params.get("key")).toBe("wk_a&parent=https://evil.example");
+    expect(params.getAll("parent")).toEqual([location.origin]);
   });
 
   it("adds the chat once, even if a page loads the script twice", () => {

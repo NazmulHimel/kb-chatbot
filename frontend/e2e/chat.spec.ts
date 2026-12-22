@@ -115,22 +115,29 @@ test("records a vote, which the reopened conversation still shows", async ({ pag
   await expect(helpful).toHaveAttribute("aria-pressed", "true");
 });
 
-// Widget visitors are not logged in: they get a visitor token with widget keys (13.4).
-test.fixme("the widget on another site: asks, closes, and keeps the conversation for the next visit", async ({
-  page,
-  baseURL,
-}) => {
+// The widget key `backend/tests/e2e_server.py` creates; it allows only http://localhost:3299.
+const WIDGET_KEY = "wk_e2e_demo_widget_key";
+
+/** The demo page with the widget, as `site` would serve it, loading the script from the chat. */
+async function serveDemo(page: Page, site: string, baseURL: string | undefined) {
   // The demo page on a site of its own (`localhost` is another site than `127.0.0.1`). The
   // browser asks before a page it did not load from this PC reaches this PC; a real site loads
   // the script from the chat's public address, where nobody is asked.
   await page.context().grantPermissions(["local-network-access"]);
-  const shop = "http://localhost:3299/";
-  const demo = readFileSync(join(process.cwd(), "public", "widget-demo.html"), "utf8").replace(
-    'src="/embed.js"',
-    `src="${baseURL}/embed.js"`,
-  );
-  await page.route(shop, (route) => route.fulfill({ contentType: "text/html", body: demo }));
-  await page.goto(shop);
+  const demo = readFileSync(join(process.cwd(), "public", "widget-demo.html"), "utf8")
+    .replace('src="/embed.js"', `src="${baseURL}/embed.js"`)
+    .replace(/data-key="[^"]*"/, `data-key="${WIDGET_KEY}"`);
+  expect(demo).toContain(WIDGET_KEY);
+  await page.route(site, (route) => route.fulfill({ contentType: "text/html", body: demo }));
+  await page.goto(site);
+}
+
+// Widget visitors are not logged in: the widget gets a visitor token for its key.
+test("the widget on another site: asks, closes, and keeps the conversation for the next visit", async ({
+  page,
+  baseURL,
+}) => {
+  await serveDemo(page, "http://localhost:3299/", baseURL);
 
   // Neither side changes the other's look.
   const bubble = page.getByRole("button", { name: "Open the chat" });
@@ -167,4 +174,28 @@ test.fixme("the widget on another site: asks, closes, and keeps the conversation
   await page.getByRole("button", { name: "Open the chat" }).click();
   await expect(chat.getByRole("main").getByText("How can I return an item?")).toBeVisible();
   await expect(chat.getByRole("main").getByText(ANSWER)).toBeVisible();
+});
+
+test("the widget is not shown on a site its key does not allow", async ({ page, baseURL }) => {
+  const widgetPage = page.waitForResponse((response) => response.url().includes("/widget?"));
+  await serveDemo(page, "http://localhost:3298/", baseURL);
+  await page.getByRole("button", { name: "Open the chat" }).click();
+
+  // The browser refuses to show the chat in the frame: the policy names only the key's site.
+  const response = await widgetPage;
+  expect(response.headers()["content-security-policy"]).toBe(
+    "frame-ancestors http://localhost:3299",
+  );
+  const frame = page.frame({ url: /\/widget\?/ });
+  await expect.poll(() => frame?.url() ?? null).toBeNull();
+  await expect(
+    page.frameLocator('iframe[title="Chat"]').getByRole("textbox", { name: "Your question" }),
+  ).toHaveCount(0);
+});
+
+test("the widget page lets no site show it without a valid key", async ({ request }) => {
+  for (const key of ["", "wk_unknown_unknown_key", "not-a-key"]) {
+    const response = await request.get(`/widget?key=${key}`);
+    expect(response.headers()["content-security-policy"]).toBe("frame-ancestors 'none'");
+  }
 });

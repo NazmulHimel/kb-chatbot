@@ -28,6 +28,7 @@ from kbbot.domain.models import (
     User,
     UserRole,
     VerifiedAnswer,
+    WidgetKey,
     freeze,
 )
 from kbbot.infrastructure.db.models import (
@@ -44,6 +45,7 @@ from kbbot.infrastructure.db.models import (
     TenantRow,
     UserRow,
     VerifiedAnswerRow,
+    WidgetKeyRow,
 )
 
 
@@ -375,6 +377,34 @@ def refresh_token_from_row(row: RefreshTokenRow) -> RefreshToken:
         expires_at=row.expires_at,
         used_at=row.used_at,
         revoked_at=row.revoked_at,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def widget_key_to_row(key: WidgetKey) -> WidgetKeyRow:
+    return WidgetKeyRow(
+        id=key.id,
+        tenant_id=key.tenant_id,
+        public_key=key.public_key,
+        name=key.name,
+        allowed_origins=list(key.allowed_origins),
+        allow_shop_data=key.allow_shop_data,
+        active=key.active,
+        created_at=key.created_at,
+        updated_at=key.updated_at,
+    )
+
+
+def widget_key_from_row(row: WidgetKeyRow) -> WidgetKey:
+    return WidgetKey(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        public_key=row.public_key,
+        name=row.name,
+        allowed_origins=tuple(row.allowed_origins),
+        allow_shop_data=row.allow_shop_data,
+        active=row.active,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

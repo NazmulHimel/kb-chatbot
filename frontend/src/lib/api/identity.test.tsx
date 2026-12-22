@@ -3,22 +3,36 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { api } from "./client";
 import { streamChat } from "./chat";
-import { onUnauthenticated, setWidgetVisitorId } from "./identity";
+import { onUnauthenticated, setWidgetTokenSource } from "./identity";
 
-afterEach(() => setWidgetVisitorId(null));
+afterEach(() => setWidgetTokenSource(null));
 
-it("says which widget visitor calls, once the widget has said so", async () => {
+it("sends the widget's visitor token, asked for at every call", async () => {
   const fetch = vi.fn<(request: Request) => Promise<Response>>(async () =>
     Response.json({ items: [], next: null }),
   );
   vi.stubGlobal("fetch", fetch);
+  const tokens = ["t1", "t2"];
 
   await api.GET("/api/v1/conversations");
-  setWidgetVisitorId("w1");
+  setWidgetTokenSource(async () => tokens.shift() ?? "none");
+  await api.GET("/api/v1/conversations");
   await api.GET("/api/v1/conversations");
 
-  const sent = fetch.mock.calls.map(([request]) => request.headers.get("x-kbbot-widget-visitor"));
-  expect(sent).toEqual([null, "w1"]);
+  const sent = fetch.mock.calls.map(([request]) => request.headers.get("x-kbbot-widget-token"));
+  expect(sent).toEqual([null, "t1", "t2"]);
+});
+
+it("makes no call when the widget has no token", async () => {
+  const fetch = vi.fn(async () => Response.json({ items: [], next: null }));
+  vi.stubGlobal("fetch", fetch);
+  setWidgetTokenSource(async () => {
+    throw new Error("no session");
+  });
+
+  await expect(api.GET("/api/v1/conversations")).rejects.toThrow("no session");
+  await expect(streamChat({ question: "Hi?" }, { fetch }).next()).rejects.toThrow("no session");
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("reports a lost login from typed calls and from the answer stream", async () => {

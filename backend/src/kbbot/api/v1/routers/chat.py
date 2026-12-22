@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from kbbot.api.deps import ContainerDep, TenantDep, UserDep
+from kbbot.api.deps import ContainerDep, PrincipalDep, TenantDep, UserDep
 from kbbot.api.schemas.chat import (
     ChatEventOut,
     ChatRequest,
@@ -36,13 +36,18 @@ router = APIRouter(tags=["chat"])
     },
 )
 async def chat(
-    body: ChatRequest, container: ContainerDep, tenant_id: TenantDep, user_id: UserDep
+    body: ChatRequest, container: ContainerDep, principal: PrincipalDep
 ) -> EventStreamResponse:
     """Answer a question as server-sent events: `meta`, then `sql` if shop data is used,
     `token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends
-    the stream with `error`; an unknown conversation is a normal 404."""
+    the stream with `error`; an unknown conversation is a normal 404. Widget visitors get
+    answers from the documents only, unless their widget key allows shop data."""
     events = container.answer_question.execute(
-        tenant_id, body.question, conversation_id=body.conversation_id, user_id=user_id
+        principal.tenant_id,
+        body.question,
+        conversation_id=body.conversation_id,
+        user_id=principal.user_id,
+        shop_data=principal.shop_data,
     )
     # Fetched before the response starts: what is raised up to here still gets its HTTP status.
     first = await anext(events)

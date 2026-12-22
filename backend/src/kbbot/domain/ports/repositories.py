@@ -24,6 +24,7 @@ from kbbot.domain.models import (
     User,
     UserRole,
     VerifiedAnswer,
+    WidgetKey,
 )
 
 
@@ -325,4 +326,29 @@ class RefreshTokenRepository(Protocol):
 
     async def delete_expired(self, now: datetime) -> int:
         """Remove tokens past their expiry; a used token is kept until then (reuse check)."""
+        ...
+
+
+class WidgetKeyRepository(Protocol):
+    """Widget keys of each tenant."""
+
+    async def add(self, key: WidgetKey) -> None:
+        """Store a new key."""
+        ...
+
+    async def get(self, tenant_id: str, key_id: str) -> WidgetKey | None:
+        """A key of the tenant, or None."""
+        ...
+
+    async def get_by_public_key(self, public_key: str) -> WidgetKey | None:
+        """The key with this public key in any tenant: the embedding page does not know the
+        tenant. The only lookup that does not filter by tenant."""
+        ...
+
+    async def list(self, tenant_id: str) -> list[WidgetKey]:
+        """The tenant's keys, newest first."""
+        ...
+
+    async def save(self, key: WidgetKey) -> None:
+        """Replace a stored key; ``NotFound`` if it is gone."""
         ...

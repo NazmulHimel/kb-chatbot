@@ -7,7 +7,8 @@ Everything is real except the models: the embedder hashes words (no download), t
 reranker, and the language model is scripted. The router always picks the documents; the
 answer cites the first source. A question with :data:`SLOW` in it gets a long answer that
 arrives slowly, so that it can be stopped. The FAQ has two entries (returns, payment). The
-browser tests log in as :data:`E2E_EMAIL`, a chat user of the ``demo`` shop.
+browser tests log in as :data:`E2E_EMAIL`, a chat user of the ``demo`` shop, and embed the
+widget with :data:`E2E_WIDGET_KEY`, which allows only :data:`E2E_WIDGET_SITE`.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from kbbot.core.config import (
 )
 from kbbot.core.container import Container
 from kbbot.core.errors import LLMUnavailable
-from kbbot.domain.models import LLMMessage, Route, UsageCollector, UserRole
+from kbbot.domain.models import LLMMessage, Route, UsageCollector, UserRole, WidgetKey
 from kbbot.domain.ports import StructuredT
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM
@@ -47,6 +48,8 @@ SLOW = "in detail"
 E2E_EMAIL = "e2e@example.com"
 # Only in the fresh databases of the browser tests; frontend/e2e/chat.spec.ts types it.
 E2E_PASSWORD = "e2e only, not a secret"
+E2E_WIDGET_KEY = "wk_e2e_demo_widget_key"
+E2E_WIDGET_SITE = "http://localhost:3299"
 ANSWER = "You can return an item within 7 days of delivery [1]."
 FAQ_ROWS = [
     {
@@ -131,6 +134,17 @@ def e2e_app(settings: Settings) -> FastAPI:
                 "demo", dataset="e2e", faqs=build_faq_documents(FAQ_ROWS)
             )
             await container.create_user.execute("demo", E2E_EMAIL, E2E_PASSWORD, role=UserRole.USER)
+            now = container.clock.now()
+            await container.widget_keys.add(
+                WidgetKey(
+                    tenant_id="demo",
+                    name="Browser tests",
+                    allowed_origins=(E2E_WIDGET_SITE,),
+                    public_key=E2E_WIDGET_KEY,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
             yield
 
     app.router.lifespan_context = with_fakes

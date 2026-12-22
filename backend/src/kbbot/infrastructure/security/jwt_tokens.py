@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import jwt
 
-from kbbot.core.errors import Unauthenticated
+from kbbot.core.errors import Unauthenticated, ValidationFailed
 from kbbot.domain.models import Principal, UserRole
 
 ALGORITHM = "HS256"
@@ -33,16 +33,20 @@ class JwtAccessTokens:
     def lifetime(self) -> timedelta:
         return self._lifetime
 
-    def issue(self, principal: Principal, now: datetime) -> str:
-        claims = {
+    def issue(
+        self, principal: Principal, now: datetime, *, lifetime: timedelta | None = None
+    ) -> str:
+        claims: dict[str, object] = {
             "iss": ISSUER,
             "typ": TOKEN_TYPE,
             "sub": principal.user_id,
             "tid": principal.tenant_id,
             "role": principal.role.value,
             "iat": int(now.timestamp()),
-            "exp": int((now + self._lifetime).timestamp()),
+            "exp": int((now + (lifetime or self._lifetime)).timestamp()),
         }
+        if principal.widget_key_id is not None:
+            claims |= {"wk": principal.widget_key_id, "shop": principal.shop_data}
         return jwt.encode(claims, self._secret, algorithm=ALGORITHM)
 
     def read(self, token: str, now: datetime) -> Principal:
@@ -65,6 +69,17 @@ class JwtAccessTokens:
                 raise Unauthenticated("Not a valid login")
             if int(claims["exp"]) <= int(now.timestamp()):
                 raise Unauthenticated("The login has expired")
-            return Principal(tenant_id=tid, user_id=sub, role=UserRole(claims["role"]))
-        except (jwt.PyJWTError, ValueError, TypeError) as exc:
+            widget_key, shop = claims.get("wk"), claims.get("shop", True)
+            if widget_key is not None and not (isinstance(widget_key, str) and widget_key):
+                raise Unauthenticated("Not a valid login")
+            if not isinstance(shop, bool):
+                raise Unauthenticated("Not a valid login")
+            return Principal(
+                tenant_id=tid,
+                user_id=sub,
+                role=UserRole(claims["role"]),
+                widget_key_id=widget_key,
+                shop_data=shop,
+            )
+        except (jwt.PyJWTError, ValueError, TypeError, ValidationFailed) as exc:
             raise Unauthenticated("Not a valid login") from exc

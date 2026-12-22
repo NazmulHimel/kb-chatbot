@@ -258,6 +258,38 @@ async def test_hybrid_uses_both_sources_for_the_standalone_question(world: World
     assert [c.index for c in world.last.citations] == [1, 2]
 
 
+@pytest.mark.parametrize(
+    ("question", "replies", "wanted"),
+    [
+        ("How many orders were delivered last month?", ["From the documents [1]."], "sql"),
+        ("Can I cancel ORD-100001?", [routed("hybrid"), "From the documents [1]."], "hybrid"),
+    ],
+)
+async def test_without_shop_data_the_documents_answer(
+    world: World, question: str, replies: list[str], wanted: str
+) -> None:
+    events = await world.ask(FakeLLM(replies), question, shop_data=False)
+
+    meta = events[0]
+    assert isinstance(meta, Meta)
+    assert meta.route is Route.RAG
+    assert kinds(events) == ["Meta", "Token", "Citations", "Done"]
+    assert world.sql.calls == []
+    assert world.retrieve.calls == [(TENANT, question)]
+    assert (world.last.metadata["route"], world.last.metadata["route_wanted"]) == ("rag", wanted)
+
+
+async def test_without_shop_data_other_routes_stay(world: World) -> None:
+    await world.ask(
+        FakeLLM([routed("rag"), "Yes [1]."]), "What is the return window?", shop_data=False
+    )
+    assert world.last.metadata["route"] == "rag"
+    assert "route_wanted" not in world.last.metadata
+    events = await world.ask(FakeLLM([routed("chitchat"), "Hello!"]), "Hi there", shop_data=False)
+    assert isinstance(events[0], Meta)
+    assert events[0].route is Route.CHITCHAT
+
+
 async def test_small_talk_needs_no_sources(world: World) -> None:
     llm = FakeLLM(["স্বাগতম!"])
     events = await world.ask(llm, "ধন্যবাদ")

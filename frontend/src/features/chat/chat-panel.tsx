@@ -25,6 +25,7 @@ export function ChatPanel({
   inputRef,
   questionId,
   compact = false,
+  examples,
 }: {
   chat: Chat;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -32,6 +33,8 @@ export function ChatPanel({
   questionId?: string;
   /** Less space around everything, for the widget. */
   compact?: boolean;
+  /** Questions to start with; the chat page's by default. */
+  examples?: readonly string[];
 }) {
   const texts = useTexts();
   const [passage, setPassage] = useState<Citation | null>(null);
@@ -102,7 +105,7 @@ export function ChatPanel({
           ) : chat.loadFailure ? (
             <LoadFailed failure={chat.loadFailure} onRetry={chat.reload} />
           ) : chat.exchanges.length === 0 ? (
-            <EmptyState onAsk={ask} compact={compact} />
+            <EmptyState onAsk={ask} compact={compact} examples={examples} />
           ) : (
             <>
               {chat.olderHidden && (
@@ -177,7 +180,15 @@ function LoadFailed({ failure, onRetry }: { failure: Failure; onRetry: () => voi
   );
 }
 
-function EmptyState({ onAsk, compact }: { onAsk: (question: string) => void; compact: boolean }) {
+function EmptyState({
+  onAsk,
+  compact,
+  examples,
+}: {
+  onAsk: (question: string) => void;
+  compact: boolean;
+  examples: readonly string[] | undefined;
+}) {
   const texts = useTexts().chat;
   return (
     <div className={cn("flex flex-col items-center gap-4 text-center", compact ? "py-6" : "py-16")}>
@@ -186,7 +197,7 @@ function EmptyState({ onAsk, compact }: { onAsk: (question: string) => void; com
       </h2>
       <p className="text-muted-foreground">{texts.emptyHint}</p>
       <ul className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
-        {texts.examples.map((example) => (
+        {(examples ?? texts.examples).map((example) => (
           <li key={example}>
             <Button
               variant="outline"

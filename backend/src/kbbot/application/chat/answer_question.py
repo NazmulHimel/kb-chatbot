@@ -194,9 +194,11 @@ class AnswerQuestion:
         *,
         conversation_id: str | None = None,
         user_id: str | None = None,
+        shop_data: bool = True,
     ) -> AsyncGenerator[ChatEvent, None]:
         """Starts a new conversation without ``conversation_id``. See the module docs for the
-        order of events."""
+        order of events. Without ``shop_data`` (widget visitors, design decision 4) a question
+        the router sends to the shop's data is answered from the documents only."""
         verdict = self._guardrails.check(question)
         conversation, history = await self._open(tenant_id, conversation_id, user_id, verdict)
         blocked = {"blocked": str(verdict.blocked)} if verdict.blocked else {}
@@ -225,15 +227,19 @@ class AnswerQuestion:
             decision = await self._route.execute(
                 standalone, language=verdict.language, usage=turn.usage
             )
+        route = decision.route
+        if not shop_data and route in (Route.SQL, Route.HYBRID):
+            turn.metadata["route_wanted"] = str(route)
+            route = Route.RAG
         turn.metadata |= {
-            "route": str(decision.route),
+            "route": str(route),
             "route_reason": decision.reason,
             "standalone_question": standalone,
         }
-        yield self._meta(turn, decision.route)
+        yield self._meta(turn, route)
 
         try:
-            async for event in self._answer(turn, decision.route, standalone):
+            async for event in self._answer(turn, route, standalone):
                 if isinstance(event, Token):
                     turn.timings.setdefault("first_token", turn.elapsed_ms())
                     turn.text += event.text
@@ -243,7 +249,7 @@ class AnswerQuestion:
             yield await self._fail(turn, exc)
         except BaseException:  # closed or cancelled: the reader pressed stop or left
             await self._save_partial(turn, STOPPED)
-            log.info("chat.stopped", route=str(decision.route), chars=len(turn.text))
+            log.info("chat.stopped", route=str(route), chars=len(turn.text))
             raise
         else:
             yield done

@@ -22,6 +22,7 @@ TABLES = {
     "ingestion_jobs",
     "users",
     "refresh_tokens",
+    "widget_keys",
 }
 
 

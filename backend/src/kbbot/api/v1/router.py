@@ -14,6 +14,7 @@ from kbbot.api.v1.routers import (
     admin_knowledge,
     admin_resync,
     admin_schema,
+    admin_widget_keys,
     auth,
     chat,
     documents,
@@ -21,14 +22,17 @@ from kbbot.api.v1.routers import (
     jobs,
     messages,
     sources,
+    widget,
 )
 
-# No login: the health check, and logging in itself (/auth/me checks the token by itself).
+# No login: the health check, logging in itself (/auth/me checks the token by itself), and
+# the widget, which shows a public key for a short-lived visitor token.
 public = APIRouter()
 public.include_router(health.router)
 public.include_router(auth.router)
+public.include_router(widget.router)
 
-# Any login.
+# Any login, and widget visitors (users without shop data unless their key allows it).
 users = APIRouter(dependencies=[Depends(require_user)])
 users.include_router(chat.router)
 users.include_router(messages.router)
@@ -42,6 +46,7 @@ admins.include_router(admin_schema.router)
 admins.include_router(admin_knowledge.router)
 admins.include_router(admin_insights.router)
 admins.include_router(admin_resync.router)
+admins.include_router(admin_widget_keys.router)
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(public)

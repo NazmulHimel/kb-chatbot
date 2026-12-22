@@ -35,6 +35,7 @@ from kbbot.domain.models import (
     User,
     UserRole,
     VerifiedAnswer,
+    WidgetKey,
     utcnow,
 )
 from kbbot.infrastructure.db import mappers
@@ -52,6 +53,7 @@ from kbbot.infrastructure.db.models import (
     TenantRow,
     UserRow,
     VerifiedAnswerRow,
+    WidgetKeyRow,
 )
 
 SessionFactory: TypeAlias = async_sessionmaker[AsyncSession]
@@ -632,3 +634,50 @@ class SqlRefreshTokenRepository:
                 delete(RefreshTokenRow).where(RefreshTokenRow.expires_at <= now)
             )
             return int(getattr(result, "rowcount", 0))
+
+
+class SqlWidgetKeyRepository:
+    """Widget keys table. ``get_by_public_key`` is the one lookup without a tenant filter."""
+
+    def __init__(self, sessions: SessionFactory) -> None:
+        self._sessions = sessions
+
+    async def add(self, key: WidgetKey) -> None:
+        async with self._sessions.begin() as session:
+            session.add(mappers.widget_key_to_row(key))
+
+    async def get(self, tenant_id: str, key_id: str) -> WidgetKey | None:
+        async with self._sessions() as session:
+            row = await session.get(WidgetKeyRow, key_id)
+            return mappers.widget_key_from_row(row) if row and row.tenant_id == tenant_id else None
+
+    async def get_by_public_key(self, public_key: str) -> WidgetKey | None:
+        query = select(WidgetKeyRow).where(WidgetKeyRow.public_key == public_key)
+        async with self._sessions() as session:
+            row = await session.scalar(query)
+            return mappers.widget_key_from_row(row) if row else None
+
+    async def list(self, tenant_id: str) -> list[WidgetKey]:
+        query = (
+            select(WidgetKeyRow)
+            .where(WidgetKeyRow.tenant_id == tenant_id)
+            .order_by(WidgetKeyRow.created_at.desc(), WidgetKeyRow.id.desc())
+        )
+        async with self._sessions() as session:
+            return [mappers.widget_key_from_row(row) for row in await session.scalars(query)]
+
+    async def save(self, key: WidgetKey) -> None:
+        async with self._sessions.begin() as session:
+            result = await session.execute(
+                update(WidgetKeyRow)
+                .where(WidgetKeyRow.id == key.id, WidgetKeyRow.tenant_id == key.tenant_id)
+                .values(
+                    name=key.name,
+                    allowed_origins=list(key.allowed_origins),
+                    allow_shop_data=key.allow_shop_data,
+                    active=key.active,
+                    updated_at=key.updated_at,
+                )
+            )
+            if not getattr(result, "rowcount", 0):
+                raise NotFound("Widget key not found")

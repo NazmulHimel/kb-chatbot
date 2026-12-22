@@ -47,6 +47,15 @@ export const en = {
     skipToQuestion: "Skip to the question box",
     widget: {
       close: "Close the chat",
+      starting: "Starting the chat…",
+      unavailable: "This chat is not available on this site.",
+      failed: "The chat could not be started.",
+      // Without shop data the widget answers from documents only: no questions about orders.
+      examples: [
+        "How can I cancel my order?",
+        "Which payment methods can I use?",
+        "How do I ask for a refund?",
+      ],
     },
     history: {
       title: "Conversations",

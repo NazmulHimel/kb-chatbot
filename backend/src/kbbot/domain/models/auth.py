@@ -12,15 +12,33 @@ from kbbot.domain.models.user import UserRole
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Principal:
-    """The caller, as an access token names them. Every request is served for this tenant."""
+    """The caller, as an access token names them. Every request is served for this tenant.
+
+    A widget visitor (``widget_key_id`` set) has the user role, so the chat is open to them and
+    the admin routes are not; ``shop_data`` says whether their questions may use the shop's
+    data (design decision 4). Logged-in users may always.
+    """
 
     tenant_id: str
     user_id: str
     role: UserRole
+    widget_key_id: str | None = None
+    shop_data: bool = True
+
+    def __post_init__(self) -> None:
+        require(
+            self.widget_key_id is None or self.role is UserRole.USER,
+            "A widget visitor has the user role",
+        )
+        require(self.widget_key_id is not None or self.shop_data, "Users may use shop data")
 
     @property
     def is_admin(self) -> bool:
         return self.role is UserRole.ADMIN
+
+    @property
+    def is_visitor(self) -> bool:
+        return self.widget_key_id is not None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
