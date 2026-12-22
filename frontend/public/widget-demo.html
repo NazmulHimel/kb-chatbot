@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Widget demo: a shop with loud styles</title>
+        <style>
+            /* Deliberately rude styles, as a customer's site might have. The widget must look
+               the same anyway, and adding it must not change how this page looks. */
+            * {
+                font-family: "Comic Sans MS", "Comic Sans", cursive !important;
+                color: #b91c1c !important;
+                box-sizing: content-box !important;
+            }
+            body {
+                background: #fef3c7;
+                margin: 40px;
+                line-height: 2.5;
+            }
+            h1 {
+                font-size: 48px;
+                text-transform: uppercase;
+            }
+            button {
+                background: lime !important;
+                border: 4px dotted blue !important;
+                padding: 20px !important;
+                border-radius: 0 !important;
+            }
+            div,
+            iframe {
+                border: 6px dashed purple !important;
+            }
+            svg {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <h1>Corner Shop</h1>
+        <p>
+            This page stands for a customer's website, with styles that would break a careless
+            widget. The chat button is in the bottom right corner.
+        </p>
+        <button type="button" id="page-button">A button of the page</button>
+        <script src="/embed.js" data-lang="en" defer></script>
+    </body>
+</html>

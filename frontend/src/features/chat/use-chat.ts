@@ -17,6 +17,8 @@ import {
 } from "./chat-state";
 import { CONVERSATIONS } from "./conversation-list";
 
+export type Chat = ReturnType<typeof useChat>;
+
 /** How many messages of a reopened conversation are shown; older ones are mentioned. */
 const HISTORY_LIMIT = 100;
 

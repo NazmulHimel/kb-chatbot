@@ -12,6 +12,9 @@ export const en = {
     title: "Chat",
     newChat: "New chat",
     skipToQuestion: "Skip to the question box",
+    widget: {
+      close: "Close the chat",
+    },
     history: {
       title: "Conversations",
       open: "Show conversations",

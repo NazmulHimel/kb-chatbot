@@ -101,6 +101,26 @@ describe("forward", () => {
     );
   });
 
+  it("takes the widget's own visitor id instead of the cookie, and sets no cookie", async () => {
+    const widget = "0190a5b2-0000-4e5f-8a9b-0c1d2e3f4a5b";
+    const { backend, response } = call(["chat"], {
+      method: "POST",
+      body: "{}",
+      headers: { "x-kbbot-widget-visitor": widget, cookie: `${VISITOR_COOKIE}=${VISITOR}` },
+    });
+    expect((await response).headers.has("set-cookie")).toBe(false);
+    expect(sent(backend).headers.get("x-user-id")).toBe(widget);
+    expect(sent(backend).headers.has("x-kbbot-widget-visitor")).toBe(false);
+  });
+
+  it("ignores a widget visitor id that is not one", async () => {
+    const { backend, response } = call(["conversations"], {
+      headers: { "x-kbbot-widget-visitor": "admin", cookie: `${VISITOR_COOKIE}=${VISITOR}` },
+    });
+    await response;
+    expect(sent(backend).headers.get("x-user-id")).toBe(VISITOR);
+  });
+
   it("marks the cookie Secure on https", async () => {
     const { response } = call(["conversations"], { url: "https://site.test/api/v1/conversations" });
     expect((await response).headers.get("set-cookie")).toMatch(/; Secure$/);

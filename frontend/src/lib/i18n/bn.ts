@@ -14,6 +14,9 @@ export const bn: Dictionary = {
     title: "চ্যাট",
     newChat: "নতুন চ্যাট",
     skipToQuestion: "প্রশ্নের ঘরে যান",
+    widget: {
+      close: "চ্যাট বন্ধ করুন",
+    },
     history: {
       title: "কথোপকথন",
       open: "কথোপকথনগুলো দেখুন",

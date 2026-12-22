@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { readServerSentEvents } from "@/lib/sse";
 
+import { identityHeaders } from "./identity";
 import { apiError } from "./problem";
 import type { components } from "./schema";
 
@@ -85,7 +86,11 @@ export async function* streamChat(
 ): AsyncGenerator<ChatEvent, void, undefined> {
   const response = await fetch("/api/v1/chat", {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "text/event-stream" },
+    headers: {
+      "content-type": "application/json",
+      accept: "text/event-stream",
+      ...identityHeaders(),
+    },
     body: JSON.stringify(request),
     signal,
   });

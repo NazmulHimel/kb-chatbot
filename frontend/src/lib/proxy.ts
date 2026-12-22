@@ -1,12 +1,15 @@
 import "server-only";
 
+import { WIDGET_VISITOR_HEADER } from "./api/identity";
+
 /**
  * Forwards the browser's `/api/v1/...` calls to the FastAPI backend.
  *
  * The browser only talks to this site: no CORS, and the backend's address stays on the server.
  * This is the one place that says who is asking. Until login (step 13.3) that is the tenant
  * from the settings and a random visitor id kept in an `httpOnly` cookie; identity headers the
- * browser sends are dropped. Bodies pass through as streams in both directions, so uploads are
+ * browser sends are dropped. The widget, whose iframe gets no cookies on other sites, sends
+ * the id it keeps in its own storage instead (see `api/identity.ts`). Bodies pass through as streams in both directions, so uploads are
  * not held in memory and an answer reaches the browser piece by piece.
  */
 
@@ -45,7 +48,11 @@ export async function forward(
   const incoming = new URL(request.url);
   const target = `${apiUrl}/api/v1/${path.map(encodeURIComponent).join("/")}${incoming.search}`;
 
-  const visitor = readCookie(request.headers.get("cookie"), VISITOR_COOKIE);
+  const widgetVisitor = request.headers.get(WIDGET_VISITOR_HEADER);
+  const widget = widgetVisitor !== null && VISITOR_ID.test(widgetVisitor);
+  const visitor = widget
+    ? widgetVisitor
+    : readCookie(request.headers.get("cookie"), VISITOR_COOKIE);
   const visitorId = visitor && VISITOR_ID.test(visitor) ? visitor : crypto.randomUUID();
 
   const headers = new Headers({ "x-tenant-id": tenant, "x-user-id": visitorId });
@@ -78,6 +85,7 @@ export async function forward(
     const value = upstream.headers.get(name);
     if (value !== null) responseHeaders.set(name, value);
   }
+  // Never for the widget: its id is valid, so it is kept as it is.
   if (visitorId !== visitor) {
     responseHeaders.append("set-cookie", visitorCookie(visitorId, incoming.protocol === "https:"));
   }
