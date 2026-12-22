@@ -7,7 +7,7 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 - Phase 1, Prompts 1-5: implemented and committed.
 - Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete except the real dataset load, which needs the ml and data extras. Prompt 9 (chat orchestration) is complete: 9.1 (guardrails and PII masking), 9.2 (follow-up rewriting), 9.3 (router), 9.4 (answer use case) and 9.5 (chat API with SSE). Prompt 10 (learning loop) is complete: 10.1 (feedback and auto-approval), 10.2 (review), 10.3 (gap report) and 10.4 (re-sync and scheduler). All code of Phase 2 is done. See [docs/plans/phase-02.md](plans/phase-02.md).
 - Backend quality gate: Ruff passes, strict MyPy passes, 1128 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
-- Frontend quality gate: `npm run check` in `frontend/` (needs Node 24) passes with 51 tests.
+- Frontend quality gate: `npm run check` in `frontend/` (needs Node 24) passes with 98 tests.
 - Tenant identity in the current phase: `X-Tenant-ID`, default `demo`; authentication moves it to the JWT in Prompt 13.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
 - Default Groq model: `openai/gpt-oss-120b`.
@@ -100,7 +100,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 - [x] 11.1 Backend for the chat page (conversation list, own rating, passages, stopped answers, OpenAPI export).
 - [x] 11.2 Frontend scaffold.
 - [x] 11.3 Connection to the API and the answer stream.
-- [ ] 11.4 Chat page.
+- [x] 11.4 Chat page.
 - [ ] 11.5 Conversations, language switch, accessibility.
 - [ ] 11.6 Widget and browser tests.
 
@@ -135,8 +135,10 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-11.4, the chat page, on the branch `feature/phase-03`. It builds on `streamChat` (`frontend/src/lib/api/chat.ts`) and the typed client (`frontend/src/lib/api/client.ts`) from 11.3. To try it with real data, migrate `app.db` (still at revision 0003) and load the FAQ dataset first. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
+11.5, conversations, language switch and accessibility, on the branch `feature/phase-03`. The chat page from 11.4 is in `frontend/src/features/chat/`; 11.5 adds the sidebar, `/chat/[id]` (reopening a conversation, with "rows not kept" for its SQL) and what a screen reader announces. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 
 Do not put the server on the internet before 13.5: all endpoints are open, and `X-User-ID` is not checked.
 
-Smaller open point: enable the fallback LLM (Groq's free tier limits quick bursts; one turn makes up to 4 calls). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`). Still to run, any time: `scripts\load_hf_datasets.py --limit 2000` for the FAQ knowledge base.
+**Open point: the FAQ cannot be loaded on this PC yet** (found 2026-12-22). `data/app.db` is still at revision 0003 without documents. `scripts\load_hf_datasets.py` fails with `FileNotFoundError` because `datasets` writes a file under `data/hf-cache/datasets/...` whose path has 263 characters, over the Windows limit of 260 (`LongPathsEnabled` is 0 here). Ways out: turn on long paths in Windows (once, as administrator), or change where or how the script caches the dataset. Then run `alembic upgrade head` and the loader. On a copy with a short cache path the load works: 27 FAQ documents, 29 passages, 1.5 minutes.
+
+Smaller open point: enable the fallback LLM (Groq's free tier limits quick bursts; one turn makes up to 4 calls, and the 11.4 browser run hit the limit after a few quick questions). The ml and data extras are installed locally and the SQL examples are loaded for `demo` (20 hand-written, 50 gretel; bge-m3 cached in `data/hf-cache`).

@@ -8,7 +8,12 @@ import type { paths } from "./schema";
  * (`/api/v1/...`), which adds who is asking; paths and bodies are checked against the
  * backend's OpenAPI schema at compile time.
  */
-export const api = createClient<paths>();
+export const api = createClient<paths>({
+  // `Request` needs a full address outside of browsers (tests); in the browser this is the site.
+  baseUrl: globalThis.location?.origin ?? "",
+  // Looked up at each call rather than once, so tests can replace it.
+  fetch: (request) => globalThis.fetch(request),
+});
 
 /** The data of a successful call. Throws {@link ApiError} otherwise, so TanStack Query sees a failure. */
 export async function unwrap<T>(

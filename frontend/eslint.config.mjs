@@ -18,6 +18,8 @@ export default defineConfig([
             ],
             "@typescript-eslint/switch-exhaustiveness-check": "error",
             "@typescript-eslint/no-explicit-any": "error",
+            // `const { node, ...props } = ...` is how a prop is left out before spreading the rest.
+            "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
             "no-console": "error",
         },
     },

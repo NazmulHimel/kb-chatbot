@@ -130,3 +130,49 @@
         @apply font-sans;
     }
 }
+
+/* Answers and passages (features/chat/markdown.tsx): readable without a typography plugin. */
+@layer components {
+    .markdown {
+        @apply space-y-3 leading-relaxed break-words;
+    }
+    .markdown :where(h1, h2, h3, h4) {
+        @apply mt-5 font-semibold first:mt-0;
+    }
+    .markdown :where(h1) {
+        @apply text-xl;
+    }
+    .markdown :where(h2) {
+        @apply text-lg;
+    }
+    .markdown :where(ul) {
+        @apply list-disc space-y-1 pl-6;
+    }
+    .markdown :where(ol) {
+        @apply list-decimal space-y-1 pl-6;
+    }
+    .markdown :where(a) {
+        @apply underline underline-offset-2 hover:text-primary/80;
+    }
+    .markdown :where(code) {
+        @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
+    }
+    .markdown :where(pre) {
+        @apply overflow-x-auto rounded-md bg-muted p-3 text-sm;
+    }
+    .markdown :where(pre code) {
+        @apply bg-transparent p-0;
+    }
+    .markdown :where(blockquote) {
+        @apply border-l-2 pl-3 text-muted-foreground;
+    }
+    .markdown :where(table) {
+        @apply w-full border-collapse text-sm;
+    }
+    .markdown :where(th, td) {
+        @apply border px-2 py-1 text-left align-top;
+    }
+    .markdown :where(th) {
+        @apply bg-muted font-medium;
+    }
+}

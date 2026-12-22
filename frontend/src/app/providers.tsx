@@ -2,9 +2,10 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
+import { Toaster } from "sonner";
 
 import { LanguageProvider } from "@/lib/i18n/client";
-import type { Language } from "@/lib/i18n/language";
+import { dictionaries, type Language } from "@/lib/i18n/language";
 
 export function Providers({
   language,
@@ -20,6 +21,11 @@ export function Providers({
   return (
     <QueryClientProvider client={queryClient}>
       <LanguageProvider language={language}>{children}</LanguageProvider>
+      <Toaster
+        position="top-center"
+        richColors
+        containerAriaLabel={dictionaries[language].common.notifications}
+      />
     </QueryClientProvider>
   );
 }

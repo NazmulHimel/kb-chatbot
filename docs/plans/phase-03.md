@@ -102,6 +102,19 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - `[1]`, `[1, 2]` and `[1][2]` become chips. A web page opens in a new tab; an upload shows its passage in a side panel.
   - Collapsible "SQL used" block with the result table and a note when rows were cut.
   - Thumbs up/down with an optional comment; the vote can be changed.
+
+  ✅ *Done, with these changes and additions:*
+  - **Files:** `src/app/chat/page.tsx` (and `/` redirects there); the rest in `src/features/chat/`. The answer's state is a reducer (`chat-state.ts`) that knows nothing of React, `use-chat.ts` runs the stream. New packages: `react-markdown`, `remark-gfm`, `sonner` (toasts); shadcn `textarea`, `sheet`, `skeleton`.
+  - **Markdown (design decision 5):** raw HTML is dropped, links only go to `http(s)` and open in a new tab, images are not shown. Tables work (GFM). Code and the text of links never become chips.
+  - **Chips:** `[n]` stays plain text until the `citations` event, which comes after the text; an index without a source stays text too. Under each answer is a list of its sources. A source without a passage (the shop data, whose snippet is the query) shows its snippet as plain text, not as Markdown.
+  - **Input:** Enter does not send while an input method composes a letter (Bangla keyboards such as Avro). During an answer the next question can be typed, but not sent.
+  - **Try again** only under the last answer. If the backend never received the question (refused before `meta`), it is replaced instead of shown twice; otherwise the page shows it twice, as the backend stores it.
+  - **Votes** show at once and go back with a toast if they cannot be saved. The backend has no way to take a vote back, so a vote can be changed but not removed. Only finished answers can be rated, not stopped or failed ones.
+  - **Not in 11.4, as planned:** reopening a conversation (and with it "rows not kept" in the SQL block) and what a screen reader announces while an answer grows: both 11.5.
+  - **Example questions** are about topics the FAQ covers. The Bitext dataset has no returns topic, so "How can I return an item?" is answered with "I don't know", correctly.
+  - **Tried in a real browser** (Edge, production build, real backend and Groq on a **copy** of the data with the FAQ loaded): desktop in English and phone width (390 px) in Bangla. Answer with chips, passage panel, vote and comment, SQL block with result, stop with "Try again", Bangla answer with `lang="bn"`. No errors in the browser console. Groq's free tier refused one question during the quick run (rate limit); the page showed the backend's message with "Try again".
+  - **Tests:** 47 new (98 in all). 27 behaviours were broken on purpose; three were not noticed at first and have tests now, and one condition turned out to change nothing and was removed.
+  - **Found on the way, not fixed here:** `scripts/load_hf_datasets.py` fails on this PC. `datasets` writes a file whose path has 263 characters, over the Windows limit of 260, and long paths are turned off here. See the open point in `IMPLEMENTATION_PLAN.md`.
 - **11.5 Conversations, language and access**
   - Sidebar with `/chat/[id]` links, a drawer on phones, loading skeletons, "new chat".
   - Language switch. Keyboard use, labels, visible focus; a screen reader hears the finished answer, not every word.

@@ -12,6 +12,7 @@ export default defineConfig({
     },
     test: {
         restoreMocks: true,
+        unstubGlobals: true,
         projects: [
             // Starting a simulated browser is slow, so only component tests get one.
             {
