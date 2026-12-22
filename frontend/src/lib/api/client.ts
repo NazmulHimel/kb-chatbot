@@ -1,0 +1,20 @@
+import createClient from "openapi-fetch";
+
+import { ApiError } from "./problem";
+import type { paths } from "./schema";
+
+/**
+ * Typed calls to the backend, for the browser. They go to this site's forwarding route
+ * (`/api/v1/...`), which adds who is asking; paths and bodies are checked against the
+ * backend's OpenAPI schema at compile time.
+ */
+export const api = createClient<paths>();
+
+/** The data of a successful call. Throws {@link ApiError} otherwise, so TanStack Query sees a failure. */
+export async function unwrap<T>(
+  call: Promise<{ data?: T; error?: unknown; response: Response }>,
+): Promise<T> {
+  const { data, error, response } = await call;
+  if (!response.ok) throw new ApiError(response.status, error);
+  return data as T;
+}
