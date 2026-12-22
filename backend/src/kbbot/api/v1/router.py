@@ -1,14 +1,20 @@
-"""Aggregate router for API version 1."""
+"""Aggregate router for API version 1.
+
+Every route is in one of three groups. A new router has to be placed in one, and the test
+that walks all routes fails if a route is open that should not be.
+"""
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from kbbot.api.deps import require_admin, require_user
 from kbbot.api.v1.routers import (
     admin_insights,
     admin_knowledge,
     admin_resync,
     admin_schema,
+    auth,
     chat,
     documents,
     health,
@@ -17,14 +23,27 @@ from kbbot.api.v1.routers import (
     sources,
 )
 
+# No login: the health check, and logging in itself (/auth/me checks the token by itself).
+public = APIRouter()
+public.include_router(health.router)
+public.include_router(auth.router)
+
+# Any login.
+users = APIRouter(dependencies=[Depends(require_user)])
+users.include_router(chat.router)
+users.include_router(messages.router)
+
+# Admin login.
+admins = APIRouter(dependencies=[Depends(require_admin)])
+admins.include_router(sources.router)
+admins.include_router(documents.router)
+admins.include_router(jobs.router)
+admins.include_router(admin_schema.router)
+admins.include_router(admin_knowledge.router)
+admins.include_router(admin_insights.router)
+admins.include_router(admin_resync.router)
+
 api_router = APIRouter(prefix="/api/v1")
-api_router.include_router(health.router)
-api_router.include_router(chat.router)
-api_router.include_router(messages.router)
-api_router.include_router(sources.router)
-api_router.include_router(documents.router)
-api_router.include_router(jobs.router)
-api_router.include_router(admin_schema.router)
-api_router.include_router(admin_knowledge.router)
-api_router.include_router(admin_insights.router)
-api_router.include_router(admin_resync.router)
+api_router.include_router(public)
+api_router.include_router(users)
+api_router.include_router(admins)

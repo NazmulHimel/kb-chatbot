@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from kbbot.domain.models import (
     FetchedResource,
     IngestionJob,
     ParsedDocument,
+    Principal,
     SQLResult,
     TableSchema,
     TextChunk,
@@ -134,4 +135,21 @@ class PasswordHasherPort(Protocol):
 
     def needs_rehash(self, password_hash: str) -> bool:
         """Whether the hash was made with weaker settings than the current ones."""
+        ...
+
+
+class AccessTokenPort(Protocol):
+    """Short-lived signed tokens that name the caller."""
+
+    @property
+    def lifetime(self) -> timedelta:
+        """How long a token is valid."""
+        ...
+
+    def issue(self, principal: Principal, now: datetime) -> str:
+        """A token for ``principal`` that expires after the configured time."""
+        ...
+
+    def read(self, token: str, now: datetime) -> Principal:
+        """The caller a valid token names; ``Unauthenticated`` for anything else."""
         ...

@@ -24,6 +24,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log In
+         * @description A new login. 401 for a wrong e-mail or password (the same answer for both); 429 with
+         *     `Retry-After` after several wrong passwords for one address.
+         */
+        post: operations["log_in_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh
+         * @description A new pair for a refresh token, which is then used up. 401 if it is unknown, expired,
+         *     or ended; a refresh token used a second time ends its whole login.
+         */
+        post: operations["refresh_api_v1_auth_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log Out
+         * @description End the login the refresh token belongs to. Always 204: an unknown token has nothing
+         *     left to end. The access token stays valid until it expires.
+         */
+        post: operations["log_out_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Me
+         * @description The logged-in user; 401 if the user no longer exists or is deactivated.
+         */
+        get: operations["me_api_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat": {
         parameters: {
             query?: never;
@@ -55,8 +138,7 @@ export interface paths {
         };
         /**
          * List Conversations
-         * @description The caller's own conversations, most recently used first. Empty without a user id:
-         *     nobody can tell whose the anonymous ones are.
+         * @description The caller's own conversations, most recently used first.
          */
         get: operations["list_conversations_api_v1_conversations_get"];
         put?: never;
@@ -1016,6 +1098,44 @@ export interface components {
          */
         Language: "en" | "bn";
         /**
+         * LoginOut
+         * @description A new login. Send `access_token` as `Authorization: Bearer …`; before it expires, swap
+         *     `refresh_token` at /auth/refresh for a new pair. Each refresh token works once.
+         */
+        LoginOut: {
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type?: "bearer";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Refresh Token */
+            refresh_token: string;
+            /**
+             * Refresh Expires At
+             * Format: date-time
+             */
+            refresh_expires_at: string;
+            user: components["schemas"]["UserOut"];
+        };
+        /**
+         * LoginRequest
+         * @description E-mail and password.
+         */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /**
          * MessageOut
          * @description A stored message. The fields after ``citations`` are only set on answers.
          */
@@ -1114,6 +1234,14 @@ export interface components {
          * @enum {string}
          */
         Rating: "up" | "down";
+        /**
+         * RefreshRequest
+         * @description A refresh token from an earlier login or refresh.
+         */
+        RefreshRequest: {
+            /** Refresh Token */
+            refresh_token: string;
+        };
         /**
          * ReviewStatus
          * @description Human-review state of learned knowledge.
@@ -1356,6 +1484,25 @@ export interface components {
              */
             force?: boolean;
         };
+        /**
+         * UserOut
+         * @description The logged-in user.
+         */
+        UserOut: {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            role: components["schemas"]["UserRole"];
+            /** Tenant Id */
+            tenant_id: string;
+        };
+        /**
+         * UserRole
+         * @description What a user may do. Admins may also do everything a user may.
+         * @enum {string}
+         */
+        UserRole: "admin" | "user";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1458,13 +1605,127 @@ export interface operations {
             };
         };
     };
+    log_in_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_api_v1_auth_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    log_out_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_api_v1_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+        };
+    };
     chat_api_v1_chat_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-                "x-user-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1501,10 +1762,7 @@ export interface operations {
                 /** @description `next` of the previous list */
                 before?: string | null;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-                "x-user-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1535,10 +1793,7 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-                "x-user-id"?: string | null;
-            };
+            header?: never;
             path: {
                 conversation_id: string;
             };
@@ -1569,9 +1824,7 @@ export interface operations {
     get_passage_api_v1_chunks__chunk_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 chunk_id: string;
             };
@@ -1602,10 +1855,7 @@ export interface operations {
     rate_message_api_v1_messages__message_id__feedback_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-                "x-user-id"?: string | null;
-            };
+            header?: never;
             path: {
                 message_id: string;
             };
@@ -1640,9 +1890,7 @@ export interface operations {
     upload_api_v1_sources_upload_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1675,9 +1923,7 @@ export interface operations {
     submit_url_api_v1_sources_url_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1710,9 +1956,7 @@ export interface operations {
     list_sources_api_v1_sources_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1727,23 +1971,12 @@ export interface operations {
                     "application/json": components["schemas"]["SourceList"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     delete_source_api_v1_sources__source_id__delete: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 source_id: string;
             };
@@ -1774,9 +2007,7 @@ export interface operations {
             query?: {
                 source_id?: string | null;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1805,9 +2036,7 @@ export interface operations {
     delete_document_api_v1_documents__document_id__delete: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 document_id: string;
             };
@@ -1838,9 +2067,7 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1869,9 +2096,7 @@ export interface operations {
     get_job_api_v1_jobs__job_id__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 job_id: string;
             };
@@ -1902,9 +2127,7 @@ export interface operations {
     list_tables_api_v1_admin_schema_tables_get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -1919,23 +2142,12 @@ export interface operations {
                     "application/json": components["schemas"]["TableList"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_table_api_v1_admin_schema_tables__name__get: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 name: string;
             };
@@ -1966,9 +2178,7 @@ export interface operations {
     annotate_table_api_v1_admin_schema_tables__name__put: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 name: string;
             };
@@ -2003,9 +2213,7 @@ export interface operations {
     index_schema_api_v1_admin_schema_index_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2042,9 +2250,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2073,9 +2279,7 @@ export interface operations {
     approve_verified_answer_api_v1_admin_verified_answers__item_id__approve_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 item_id: string;
             };
@@ -2110,9 +2314,7 @@ export interface operations {
     reject_verified_answer_api_v1_admin_verified_answers__item_id__reject_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 item_id: string;
             };
@@ -2143,9 +2345,7 @@ export interface operations {
     edit_verified_answer_api_v1_admin_verified_answers__item_id__patch: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 item_id: string;
             };
@@ -2184,9 +2384,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2215,9 +2413,7 @@ export interface operations {
     approve_sql_example_api_v1_admin_sql_examples__item_id__approve_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 item_id: string;
             };
@@ -2252,9 +2448,7 @@ export interface operations {
     reject_sql_example_api_v1_admin_sql_examples__item_id__reject_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 item_id: string;
             };
@@ -2285,9 +2479,7 @@ export interface operations {
     edit_sql_example_api_v1_admin_sql_examples__item_id__patch: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path: {
                 item_id: string;
             };
@@ -2327,9 +2519,7 @@ export interface operations {
                 /** @description Number of topics */
                 limit?: number;
             };
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2358,9 +2548,7 @@ export interface operations {
     resync_api_v1_admin_resync_post: {
         parameters: {
             query?: never;
-            header?: {
-                "x-tenant-id"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2373,15 +2561,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobList"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

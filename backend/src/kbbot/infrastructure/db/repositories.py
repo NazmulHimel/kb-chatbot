@@ -12,6 +12,7 @@ from typing import TypeAlias
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.sql.elements import ColumnElement
 
 from kbbot.core.errors import Conflict, NotFound
 from kbbot.domain.models import (
@@ -23,6 +24,7 @@ from kbbot.domain.models import (
     JobStatus,
     Message,
     Rating,
+    RefreshToken,
     ReviewStatus,
     Role,
     SchemaAnnotation,
@@ -43,6 +45,7 @@ from kbbot.infrastructure.db.models import (
     FeedbackRow,
     IngestionJobRow,
     MessageRow,
+    RefreshTokenRow,
     SchemaAnnotationRow,
     SourceRow,
     SQLExampleRow,
@@ -575,3 +578,57 @@ class SqlUserRepository:
             query = query.where(UserRow.role == role.value)
         async with self._sessions() as session:
             return int(await session.scalar(query) or 0)
+
+
+class SqlRefreshTokenRepository:
+    """Refresh tokens table. Looked up by hash: the token itself tells the tenant."""
+
+    def __init__(self, sessions: SessionFactory) -> None:
+        self._sessions = sessions
+
+    async def add(self, token: RefreshToken) -> None:
+        async with self._sessions.begin() as session:
+            session.add(mappers.refresh_token_to_row(token))
+
+    async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
+        query = select(RefreshTokenRow).where(RefreshTokenRow.token_hash == token_hash)
+        async with self._sessions() as session:
+            row = await session.scalar(query)
+            return mappers.refresh_token_from_row(row) if row else None
+
+    async def use(self, token_id: str, now: datetime) -> bool:
+        async with self._sessions.begin() as session:
+            result = await session.execute(
+                update(RefreshTokenRow)
+                .where(
+                    RefreshTokenRow.id == token_id,
+                    RefreshTokenRow.used_at.is_(None),
+                    RefreshTokenRow.revoked_at.is_(None),
+                )
+                .values(used_at=now, updated_at=now)
+            )
+            return bool(getattr(result, "rowcount", 0))
+
+    async def revoke_family(self, family_id: str, now: datetime) -> int:
+        return await self._revoke(RefreshTokenRow.family_id == family_id, now)
+
+    async def revoke_user(self, tenant_id: str, user_id: str, now: datetime) -> int:
+        return await self._revoke(
+            and_(RefreshTokenRow.tenant_id == tenant_id, RefreshTokenRow.user_id == user_id), now
+        )
+
+    async def _revoke(self, condition: ColumnElement[bool], now: datetime) -> int:
+        async with self._sessions.begin() as session:
+            result = await session.execute(
+                update(RefreshTokenRow)
+                .where(condition, RefreshTokenRow.revoked_at.is_(None))
+                .values(revoked_at=now, updated_at=now)
+            )
+            return int(getattr(result, "rowcount", 0))
+
+    async def delete_expired(self, now: datetime) -> int:
+        async with self._sessions.begin() as session:
+            result = await session.execute(
+                delete(RefreshTokenRow).where(RefreshTokenRow.expires_at <= now)
+            )
+            return int(getattr(result, "rowcount", 0))

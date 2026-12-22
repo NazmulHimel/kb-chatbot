@@ -19,6 +19,7 @@ from kbbot.domain.models import (
     JobStatus,
     Message,
     Rating,
+    RefreshToken,
     ReviewStatus,
     Role,
     SchemaAnnotation,
@@ -39,6 +40,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlFeedbackRepository,
     SqlIngestionJobRepository,
     SqlKnowledgeRepository,
+    SqlRefreshTokenRepository,
     SqlSchemaAnnotationRepository,
     SqlTenantRepository,
     SqlUserRepository,
@@ -570,3 +572,96 @@ async def test_refresh_tokens_go_with_their_user(sessions: Sessions) -> None:
         await session.execute(delete(UserRow).where(UserRow.id == user.id))
     async with sessions() as session:
         assert (await session.scalars(select(RefreshTokenRow))).all() == []
+
+
+# --------------------------------------------------------------------------- refresh tokens
+
+T0 = datetime(2026, 12, 22, 12, tzinfo=UTC)
+
+
+async def _owner(sessions: Sessions, email: str = "ana@example.com", tenant_id: str = "t1") -> User:
+    user = _user(email, tenant_id=tenant_id)
+    await SqlUserRepository(sessions).add(user)
+    return user
+
+
+def _token(user: User, family: str = "f1", n: int = 0, days: int = 14) -> RefreshToken:
+    return RefreshToken(
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        family_id=family,
+        token_hash=f"{n:064x}",
+        expires_at=T0 + timedelta(days=days),
+    )
+
+
+async def test_refresh_token_roundtrip(sessions: Sessions) -> None:
+    repo = SqlRefreshTokenRepository(sessions)
+    token = _token(await _owner(sessions))
+    await repo.add(token)
+
+    assert await repo.get_by_hash(token.token_hash) == token
+    assert await repo.get_by_hash("f" * 64) is None
+
+
+async def test_a_refresh_token_is_used_once(sessions: Sessions) -> None:
+    repo = SqlRefreshTokenRepository(sessions)
+    token = _token(await _owner(sessions))
+    await repo.add(token)
+
+    assert await repo.use(token.id, T0)
+    assert not await repo.use(token.id, T0 + timedelta(seconds=1))
+    stored = await repo.get_by_hash(token.token_hash)
+    assert stored is not None
+    assert (stored.used_at, stored.updated_at) == (T0, T0)
+
+
+async def test_a_revoked_refresh_token_cannot_be_used(sessions: Sessions) -> None:
+    repo = SqlRefreshTokenRepository(sessions)
+    token = _token(await _owner(sessions))
+    await repo.add(token)
+    assert await repo.revoke_family("f1", T0) == 1
+    assert not await repo.use(token.id, T0)
+    assert await repo.revoke_family("f1", T0) == 0  # only open tokens are counted
+
+
+async def test_revoking_a_family_leaves_other_logins_alone(sessions: Sessions) -> None:
+    repo = SqlRefreshTokenRepository(sessions)
+    ana = await _owner(sessions)
+    for token in (_token(ana, "f1", 1), _token(ana, "f1", 2), _token(ana, "f2", 3)):
+        await repo.add(token)
+
+    assert await repo.revoke_family("f1", T0) == 2
+
+    revoked = {n: (await repo.get_by_hash(f"{n:064x}")).revoked_at for n in (1, 2, 3)}  # type: ignore[union-attr]
+    assert revoked == {1: T0, 2: T0, 3: None}
+
+
+async def test_revoking_a_user_ends_all_their_logins_in_their_tenant_only(
+    sessions: Sessions,
+) -> None:
+    repo = SqlRefreshTokenRepository(sessions)
+    ana = await _owner(sessions)
+    bo = await _owner(sessions, "bo@example.com")
+    stranger = await _owner(sessions, "cy@example.com", tenant_id="t2")
+    await repo.add(_token(ana, "f1", 1))
+    await repo.add(_token(ana, "f2", 2))
+    await repo.add(_token(bo, "f3", 3))
+    await repo.add(replace(_token(stranger, "f4", 4), user_id=ana.id))  # same id, other tenant
+
+    assert await repo.revoke_user("t1", ana.id, T0) == 2
+    still_open = [
+        n for n in (1, 2, 3, 4) if (await repo.get_by_hash(f"{n:064x}")).revoked_at is None
+    ]  # type: ignore[union-attr]
+    assert still_open == [3, 4]
+
+
+async def test_expired_refresh_tokens_are_deleted(sessions: Sessions) -> None:
+    repo = SqlRefreshTokenRepository(sessions)
+    ana = await _owner(sessions)
+    await repo.add(_token(ana, n=1, days=1))
+    await repo.add(_token(ana, n=2, days=2))
+
+    assert await repo.delete_expired(T0 + timedelta(days=1)) == 1
+    assert await repo.get_by_hash(f"{1:064x}") is None
+    assert await repo.get_by_hash(f"{2:064x}") is not None

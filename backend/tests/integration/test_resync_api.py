@@ -21,6 +21,7 @@ from kbbot.infrastructure.jobs import scheduler as scheduler_module
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM, FakeWebFetcher
+from tests.helpers import bearer, sign_in
 
 URL = "https://shop.example/help/returns"
 PAGE = (
@@ -53,6 +54,7 @@ def use_fakes(client: TestClient) -> FakeWebFetcher:
 @pytest.fixture
 def client(migrated_settings: Settings) -> Iterator[TestClient]:
     with TestClient(create_app(migrated_settings)) as client:
+        sign_in(client)
         use_fakes(client)
         client.post("/api/v1/sources/url", json={"url": URL})
         call(client, container_of(client).job_queue.join)
@@ -83,7 +85,7 @@ def ask_and_like(client: TestClient, user: str, reply: str, source: str = "[1]")
     """Returns the prompt the answer was written from."""
     llm = FakeLLM([ROUTE, f"{reply} {source}."])
     container_of(client).llm = llm
-    headers = {"X-User-ID": user}
+    headers = bearer(client, user)
     text = client.post("/api/v1/chat", json={"question": QUESTION}, headers=headers).text
     message_id = json.loads(text.split("\n")[1].removeprefix("data: "))["message_id"]
     url = f"/api/v1/messages/{message_id}/feedback"
@@ -168,6 +170,7 @@ def test_the_schedule_runs_in_the_app(
     monkeypatch.setattr(container_module, "FIRST_RESYNC_AFTER", timedelta(seconds=0.5))
     settings = migrated_settings.model_copy(update={"jobs": JobSettings(scheduler_enabled=True)})
     with TestClient(create_app(settings)) as client:
+        sign_in(client)
         fetcher = use_fakes(client)
         client.post("/api/v1/sources/url", json={"url": URL})
         deadline = time.monotonic() + 10
@@ -197,6 +200,7 @@ def test_the_schedule_waits_for_the_migrations(
     monkeypatch.setattr(scheduler_module, "log", log)
     settings = settings.model_copy(update={"jobs": JobSettings(scheduler_enabled=True)})
     with TestClient(create_app(settings)) as client:
+        sign_in(client)
         for job in container_of(client).scheduler._scheduler.get_jobs():
             call(client, job.func)
     events = [c.args[0] for c in log.calls]

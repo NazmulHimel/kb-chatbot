@@ -8,11 +8,13 @@ from kbbot.domain.ports.repositories import (
     FeedbackRepository,
     IngestionJobRepository,
     KnowledgeRepository,
+    RefreshTokenRepository,
     SchemaAnnotationRepository,
     TenantRepository,
     UserRepository,
 )
 from kbbot.domain.ports.services import (
+    AccessTokenPort,
     ChunkerPort,
     ClockPort,
     FileStorePort,
@@ -26,6 +28,7 @@ from kbbot.domain.ports.services import (
 from kbbot.domain.ports.vector_store import VectorStorePort
 
 __all__ = [
+    "AccessTokenPort",
     "ChunkerPort",
     "ClockPort",
     "ConversationRepository",
@@ -40,6 +43,7 @@ __all__ = [
     "LLMPort",
     "ParserPort",
     "PasswordHasherPort",
+    "RefreshTokenRepository",
     "RerankerPort",
     "SchemaAnnotationRepository",
     "ShopDatabasePort",

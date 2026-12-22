@@ -21,6 +21,7 @@ from kbbot.domain.models import Language, LLMMessage, Message, Tenant, UsageColl
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM
+from tests.helpers import bearer, sign_in
 
 CHAT = "/api/v1/chat"
 COUNT = json.dumps({"sql": "SELECT COUNT(*) AS n FROM orders"})
@@ -37,6 +38,7 @@ def client(migrated_settings: Settings, tmp_path: Path) -> Iterator[TestClient]:
     seed_shop_database(shop, tenants={"demo": Volumes(10, 10, 40)}, today=date(2026, 12, 20))
     db = migrated_settings.db.model_copy(update={"shop_db_path": shop})
     with TestClient(create_app(migrated_settings.model_copy(update={"db": db}))) as client:
+        sign_in(client)
         container = container_of(client)
         container.embedder = FakeEmbedder(dimension=migrated_settings.vector.dim)
         client.portal.call(container.tenants.add, Tenant(id="acme", name="Acme"))  # type: ignore[union-attr]
@@ -53,10 +55,10 @@ def frames(body: str) -> list[Event]:
 
 
 def ask(
-    client: TestClient, question: str, *responses: str, user: str = "", **body: Any
+    client: TestClient, question: str, *responses: str, user: str = "tester", **body: Any
 ) -> list[Event]:
     container_of(client).llm = FakeLLM(responses)
-    response = client.post(CHAT, json={"question": question, **body}, headers={"X-User-ID": user})
+    response = client.post(CHAT, json={"question": question, **body}, headers=bearer(client, user))
     assert response.status_code == 200, response.text
     return frames(response.text)
 
@@ -119,13 +121,13 @@ def test_only_the_last_messages_are_returned(client: TestClient) -> None:
 def test_conversations_of_others_are_a_plain_404(client: TestClient) -> None:
     mine = ask(client, "Hi", "Hello", user="u1")[0][1]["conversation_id"]
     url = f"/api/v1/conversations/{mine}"
-    assert client.get(url, headers={"X-User-ID": "u1"}).status_code == 200
+    assert client.get(url, headers=bearer(client, "u1")).status_code == 200
 
     for conversation_id, headers in [
         ("missing", {}),
         (mine, {}),
-        (mine, {"X-User-ID": "u2"}),
-        (mine, {"X-User-ID": "u1", "X-Tenant-ID": "acme"}),
+        (mine, bearer(client, "u2")),
+        (mine, bearer(client, "u1", tenant_id="acme")),
     ]:
         body = {"question": "Hi", "conversation_id": conversation_id}
         for response in (
@@ -134,7 +136,7 @@ def test_conversations_of_others_are_a_plain_404(client: TestClient) -> None:
         ):
             assert response.status_code == 404
             assert response.headers["content-type"] == "application/problem+json"
-    assert len(client.get(url, headers={"X-User-ID": "u1"}).json()["messages"]) == 2
+    assert len(client.get(url, headers=bearer(client, "u1")).json()["messages"]) == 2
 
 
 @pytest.mark.parametrize(
@@ -247,7 +249,10 @@ async def test_an_open_stream_blocks_nobody_and_stops_with_its_client(
             "path": CHAT,
             "raw_path": CHAT.encode(),
             "query_string": b"",
-            "headers": [(b"content-type", b"application/json")],
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"authorization", bearer(app)["Authorization"].encode()),
+            ],
         }
         async with asyncio.timeout(10):
             stream = asyncio.create_task(app(scope, receive, send))
@@ -255,7 +260,7 @@ async def test_an_open_stream_blocks_nobody_and_stops_with_its_client(
             conversation_id = frames("".join(sent))[0][1]["conversation_id"]
 
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app), base_url="http://test"
+                transport=httpx.ASGITransport(app=app), base_url="http://test", headers=bearer(app)
             ) as other:
                 response = await other.get(f"/api/v1/conversations/{conversation_id}")
             assert [m["content"] for m in response.json()["messages"]] == ["Hi"]
@@ -275,7 +280,7 @@ async def test_an_open_stream_blocks_nobody_and_stops_with_its_client(
 
 def test_the_list_holds_only_the_callers_conversations(client: TestClient) -> None:
     def listed(user: str = "u1", tenant: str = "demo", **params: Any) -> dict[str, Any]:
-        headers = {"X-User-ID": user, "X-Tenant-ID": tenant}
+        headers = bearer(client, user, tenant_id=tenant)
         response = client.get("/api/v1/conversations", params=params, headers=headers)
         assert response.status_code == 200, response.text
         body: dict[str, Any] = response.json()
@@ -286,12 +291,12 @@ def test_the_list_holds_only_the_callers_conversations(client: TestClient) -> No
         ask(client, f"Hi {n}", chat, "Hello", user="u1")[0][1]["conversation_id"] for n in range(3)
     ]
     ask(client, "Hi", "Hello", user="u2")
-    ask(client, "Hi", "Hello")  # anonymous
+    ask(client, "Hi", "Hello")  # the signed-in test user
 
     everything = listed()
     assert [c["title"] for c in everything["items"]] == ["Hi 2", "Hi 1", "Hi 0"]
     assert everything["next"] is None
-    assert listed(user="") == listed(tenant="acme") == {"items": [], "next": None}
+    assert listed(user="u3") == listed(tenant="acme") == {"items": [], "next": None}
 
     rewritten = json.dumps({"question": "Hi"})
     ask(client, "Hi again", rewritten, "Hello", user="u1", conversation_id=ids[0])
@@ -305,27 +310,30 @@ def test_the_list_holds_only_the_callers_conversations(client: TestClient) -> No
 @pytest.mark.parametrize("before", ["x", "_", "12", "9" * 40 + "_id", "nan_id"])
 def test_a_made_up_cursor_does_no_harm(client: TestClient, before: str) -> None:
     response = client.get(
-        "/api/v1/conversations", params={"before": before}, headers={"X-User-ID": "u1"}
+        "/api/v1/conversations", params={"before": before}, headers=bearer(client, "u1")
     )
     assert response.status_code in (200, 422)
 
 
 def test_a_conversation_shows_the_callers_own_rating(client: TestClient) -> None:
-    meta = ask(client, "Hi", "Hello")[0][1]  # anonymous: several users can open it
+    meta = ask(client, "Hi", "Hello")[0][1]
     path = f"/api/v1/messages/{meta['message_id']}/feedback"
+    url = f"/api/v1/conversations/{meta['conversation_id']}"
 
-    def rating(user: str) -> Any:
-        url = f"/api/v1/conversations/{meta['conversation_id']}"
-        question, answer = client.get(url, headers={"X-User-ID": user}).json()["messages"]
+    def rating() -> Any:
+        question, answer = client.get(url).json()["messages"]
         assert question["rating"] is None
         return answer["rating"]
 
-    client.post(path, json={"rating": "up"}, headers={"X-User-ID": "u1"})
-    client.post(path, json={"rating": "down"}, headers={"X-User-ID": "u2"})
-    assert (rating("u1"), rating("u2"), rating("u3"), rating("")) == ("up", "down", None, None)
-    client.post(path, json={"rating": "down"}, headers={"X-User-ID": "u1"})
-    client.post(path, json={"rating": "up"})
-    assert (rating("u1"), rating("")) == ("down", "up")
+    assert rating() is None
+    assert client.post(path, json={"rating": "up"}).status_code == 200
+    assert rating() == "up"
+    assert client.post(path, json={"rating": "down"}).status_code == 200
+    assert rating() == "down"
+    # Every caller is logged in, so every conversation has an owner: nobody else sees it.
+    other = bearer(client, "u2")
+    assert client.get(url, headers=other).status_code == 404
+    assert client.post(path, json={"rating": "up"}, headers=other).status_code == 404
 
 
 def test_the_whole_passage_behind_a_citation(client: TestClient) -> None:
@@ -345,5 +353,5 @@ def test_the_whole_passage_behind_a_citation(client: TestClient) -> None:
     assert passage["text"].startswith("Items can be returned")  # the headings are separate
     assert passage["text"].endswith("- in the box")
     assert len(passage["text"]) > len(citation["snippet"])
-    assert client.get(url, headers={"X-Tenant-ID": "acme"}).status_code == 404
+    assert client.get(url, headers=bearer(client, tenant_id="acme")).status_code == 404
     assert client.get("/api/v1/chunks/unknown").status_code == 404

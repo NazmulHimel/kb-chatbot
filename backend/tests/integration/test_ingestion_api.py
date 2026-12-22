@@ -12,6 +12,7 @@ from kbbot.core.container import Container
 from kbbot.domain.models import KnowledgeKind, Tenant
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeWebFetcher
+from tests.helpers import bearer, sign_in
 
 FAQ = b"# Returns\n\nReturn within 7 days.\n\n## Refunds\n\nRefunds take 3 days."
 PAGE = (
@@ -126,6 +127,7 @@ def test_too_large_upload_is_413(migrated_settings: Settings, tmp_path: Any) -> 
         update={"ingestion": IngestionSettings(upload_dir=tmp_path / "up", max_upload_mb=1)}
     )
     with TestClient(create_app(small)) as client:
+        sign_in(client)
         use_fakes(client)
         response = upload(client, "big.txt", b"x" * (1024 * 1024 + 1))
         assert response.status_code == 413
@@ -236,7 +238,7 @@ def test_tenants_cannot_see_or_touch_each_others_data(two_tenants: TestClient) -
     body = upload(api).json()
     wait_for_jobs(api)
     (document,) = api.get("/api/v1/documents").json()["items"]
-    acme = {"X-Tenant-ID": "acme"}
+    acme = bearer(api, tenant_id="acme")
 
     assert api.get(f"/api/v1/jobs/{body['job']['id']}", headers=acme).status_code == 404
     assert api.get("/api/v1/jobs", headers=acme).json()["items"] == []
@@ -258,7 +260,7 @@ def test_a_source_that_never_worked_can_be_deleted(two_tenants: TestClient) -> N
     wait_for_jobs(client)  # HTTP 404: there is no document to delete
     assert client.get("/api/v1/documents").json()["items"] == []
     path = f"/api/v1/sources/{source['id']}"
-    assert client.delete(path, headers={"X-Tenant-ID": "acme"}).status_code == 404
+    assert client.delete(path, headers=bearer(client, tenant_id="acme")).status_code == 404
     assert client.delete(path).status_code == 204
     assert client.get("/api/v1/sources").json()["items"] == []
     assert client.delete(path).status_code == 404

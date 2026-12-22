@@ -184,6 +184,24 @@ class JobSettings(BaseModel):
     schema_resync_hours: int = Field(default=24, gt=0)
 
 
+class AuthSettings(BaseModel):
+    """Logins: signed access tokens and stored refresh tokens."""
+
+    # Signs the access tokens. Without one, a random key is made at every start: everyone
+    # then needs a new access token, which the stored refresh token gets them.
+    secret_key: SecretStr | None = None
+    access_token_minutes: int = Field(default=15, gt=0)
+    refresh_token_days: int = Field(default=14, gt=0)
+    # Wrong passwords for one e-mail before each further try has to wait (1 s, 2 s, 4 s ...).
+    free_login_failures: int = Field(default=5, gt=0)
+    max_login_wait_seconds: int = Field(default=900, gt=0)
+
+    @field_validator("secret_key", mode="before")
+    @classmethod
+    def _empty_key_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
 class SecuritySettings(BaseModel):
     """Request limits."""
 
@@ -213,6 +231,7 @@ class Settings(BaseSettings):
     chat: ChatSettings = Field(default_factory=ChatSettings)
     learning: LearningSettings = Field(default_factory=LearningSettings)
     jobs: JobSettings = Field(default_factory=JobSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     hf_home: Path = Field(
         default=DATA_DIR / "hf-cache",

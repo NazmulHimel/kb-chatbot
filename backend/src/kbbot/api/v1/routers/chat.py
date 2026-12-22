@@ -59,10 +59,7 @@ async def list_conversations(
         str | None, Query(max_length=100, description="`next` of the previous list")
     ] = None,
 ) -> ConversationList:
-    """The caller's own conversations, most recently used first. Empty without a user id:
-    nobody can tell whose the anonymous ones are."""
-    if user_id is None:
-        return ConversationList(items=[], next=None)
+    """The caller's own conversations, most recently used first."""
     conversations = await container.conversations.list_conversations(
         tenant_id, user_id, limit=limit + 1, before=read_cursor(before) if before else None
     )

@@ -16,6 +16,7 @@ from kbbot.domain.models import (
     JobStatus,
     Message,
     Rating,
+    RefreshToken,
     ReviewStatus,
     Role,
     SchemaAnnotation,
@@ -36,6 +37,7 @@ from kbbot.infrastructure.db.models import (
     FeedbackRow,
     IngestionJobRow,
     MessageRow,
+    RefreshTokenRow,
     SchemaAnnotationRow,
     SourceRow,
     SQLExampleRow,
@@ -343,6 +345,36 @@ def user_from_row(row: UserRow) -> User:
         password_hash=row.password_hash,
         role=UserRole(row.role),
         active=row.active,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def refresh_token_to_row(token: RefreshToken) -> RefreshTokenRow:
+    return RefreshTokenRow(
+        id=token.id,
+        tenant_id=token.tenant_id,
+        user_id=token.user_id,
+        family_id=token.family_id,
+        token_hash=token.token_hash,
+        expires_at=token.expires_at,
+        used_at=token.used_at,
+        revoked_at=token.revoked_at,
+        created_at=token.created_at,
+        updated_at=token.updated_at,
+    )
+
+
+def refresh_token_from_row(row: RefreshTokenRow) -> RefreshToken:
+    return RefreshToken(
+        id=row.id,
+        tenant_id=row.tenant_id,
+        user_id=row.user_id,
+        family_id=row.family_id,
+        token_hash=row.token_hash,
+        expires_at=row.expires_at,
+        used_at=row.used_at,
+        revoked_at=row.revoked_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

@@ -18,6 +18,7 @@ from kbbot.domain.models import (
 )
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from tests.fakes import FakeEmbedder
+from tests.helpers import bearer
 
 ANSWERS = "/api/v1/admin/verified-answers"
 EXAMPLES = "/api/v1/admin/sql-examples"
@@ -92,7 +93,10 @@ def test_the_queue_is_filtered_and_paged(api: TestClient) -> None:
     page = api.get(ANSWERS, params={"limit": 1, "offset": 1}).json()
     assert ([i["id"] for i in page["items"]], page["total"]) == ([ids[1]], 3)
     assert api.get(ANSWERS, params={"status": "new"}).status_code == 422
-    assert api.get(ANSWERS, headers={"X-Tenant-ID": "acme"}).json() == {"items": [], "total": 0}
+    assert api.get(ANSWERS, headers=bearer(api, tenant_id="acme")).json() == {
+        "items": [],
+        "total": 0,
+    }
 
 
 def test_sql_examples_are_test_run(api: TestClient) -> None:
@@ -127,7 +131,7 @@ def test_bad_requests(api: TestClient, base: str) -> None:
     for body in ({}, {"question": None}, {"status": "approved"}, {"question": "a" * 2001}):
         assert api.patch(f"{base}/{item_id}", json=body).status_code == 422
     assert api.patch(f"{base}/{item_id}", json={"question": " "}).status_code == 422
-    acme = {"X-Tenant-ID": "acme"}
+    acme = bearer(api, tenant_id="acme")
     for response in (
         api.post(f"{base}/missing/approve"),
         api.post(f"{base}/{item_id}/approve", headers=acme),

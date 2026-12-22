@@ -8,7 +8,12 @@ from kbbot.application.users.manage_users import CreateUser, SetPassword
 from kbbot.core.errors import Conflict, NotFound, ValidationFailed
 from kbbot.domain.models import User, UserRole, check_password, normalize_email
 from kbbot.domain.models.user import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
-from tests.fakes import FakePasswordHasher, FixedClock, InMemoryUserRepository
+from tests.fakes import (
+    FakePasswordHasher,
+    FixedClock,
+    InMemoryRefreshTokenRepository,
+    InMemoryUserRepository,
+)
 
 GOOD = "correct horse battery"
 
@@ -133,7 +138,7 @@ async def test_set_password_replaces_the_hash() -> None:
     )
     clock.advance(hours=1)
 
-    updated = await SetPassword(users, hasher, clock).execute(
+    updated = await SetPassword(users, hasher, InMemoryRefreshTokenRepository(), clock).execute(
         " ANA@example.com", "a new pass phrase"
     )
 
@@ -149,9 +154,12 @@ async def test_set_password_replaces_the_hash() -> None:
 
 async def test_set_password_for_unknown_email() -> None:
     with pytest.raises(NotFound):
-        await SetPassword(InMemoryUserRepository(), FakePasswordHasher(), FixedClock()).execute(
-            "nobody@example.com", GOOD
-        )
+        await SetPassword(
+            InMemoryUserRepository(),
+            FakePasswordHasher(),
+            InMemoryRefreshTokenRepository(),
+            FixedClock(),
+        ).execute("nobody@example.com", GOOD)
 
 
 async def test_set_password_refuses_a_bad_password() -> None:
@@ -159,6 +167,8 @@ async def test_set_password_refuses_a_bad_password() -> None:
     original = await CreateUser(users, hasher).execute("demo", "ana@example.com", GOOD)
 
     with pytest.raises(ValidationFailed):
-        await SetPassword(users, hasher, FixedClock()).execute("ana@example.com", "short")
+        await SetPassword(users, hasher, InMemoryRefreshTokenRepository(), FixedClock()).execute(
+            "ana@example.com", "short"
+        )
 
     assert users.items[original.id] == original

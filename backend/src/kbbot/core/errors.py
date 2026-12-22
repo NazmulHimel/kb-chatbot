@@ -85,6 +85,22 @@ class RateLimited(DomainError):  # noqa: N818
 
     code = "rate-limited"
 
+    def __init__(self, message: str = "", *, retry_after: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after  # seconds, sent as Retry-After when known
+
+
+class Unauthenticated(DomainError):  # noqa: N818
+    """No valid login: the token is missing, expired or wrong, or so are e-mail and password."""
+
+    code = "unauthenticated"
+
+
+class Forbidden(DomainError):  # noqa: N818
+    """Logged in, but the role does not allow this."""
+
+    code = "forbidden"
+
 
 class ServiceUnavailable(DomainError):  # noqa: N818
     """The server cannot take the request right now (e.g. it is shutting down)."""

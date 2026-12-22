@@ -106,3 +106,20 @@ def test_verified_threshold_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("KBBOT_RAG__VERIFIED_ANSWER_THRESHOLD", "1.5")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_auth_defaults_and_an_empty_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    auth = Settings(_env_file=None).auth  # type: ignore[call-arg]
+    assert (auth.secret_key, auth.access_token_minutes, auth.refresh_token_days) == (None, 15, 14)
+    assert (auth.free_login_failures, auth.max_login_wait_seconds) == (5, 900)
+    monkeypatch.setenv("KBBOT_AUTH__SECRET_KEY", "  ")
+    assert Settings(_env_file=None).auth.secret_key is None  # type: ignore[call-arg]
+    monkeypatch.setenv("KBBOT_AUTH__SECRET_KEY", "k" * 40)
+    secret = Settings(_env_file=None).auth.secret_key  # type: ignore[call-arg]
+    assert secret is not None
+    assert secret.get_secret_value() == "k" * 40
+    assert "kkkk" not in repr(Settings(_env_file=None))  # type: ignore[call-arg]
+    monkeypatch.setenv("KBBOT_AUTH__ACCESS_TOKEN_MINUTES", "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)  # type: ignore[call-arg]

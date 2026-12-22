@@ -14,6 +14,7 @@ from kbbot.domain.models import (
     IngestionJob,
     Message,
     Rating,
+    RefreshToken,
     ReviewStatus,
     SchemaAnnotation,
     Source,
@@ -293,4 +294,35 @@ class UserRepository(Protocol):
 
     async def count(self, tenant_id: str, *, role: UserRole | None = None) -> int:
         """How many users the tenant has, optionally of one role."""
+        ...
+
+
+class RefreshTokenRepository(Protocol):
+    """Refresh tokens by hash. A token alone identifies its login, so lookups need no tenant."""
+
+    async def add(self, token: RefreshToken) -> None:
+        """Store a new token."""
+        ...
+
+    async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
+        """The token with this hash, or None."""
+        ...
+
+    async def use(self, token_id: str, now: datetime) -> bool:
+        """Mark the token used, only if it is neither used nor revoked: True if this call did.
+
+        One atomic step, so of two requests with the same token only one succeeds.
+        """
+        ...
+
+    async def revoke_family(self, family_id: str, now: datetime) -> int:
+        """Revoke every token of one login; returns how many were still open."""
+        ...
+
+    async def revoke_user(self, tenant_id: str, user_id: str, now: datetime) -> int:
+        """Revoke every token of a user (all their logins)."""
+        ...
+
+    async def delete_expired(self, now: datetime) -> int:
+        """Remove tokens past their expiry; a used token is kept until then (reuse check)."""
         ...

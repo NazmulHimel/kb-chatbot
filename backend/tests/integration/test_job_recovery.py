@@ -11,6 +11,7 @@ from kbbot.core.container import build_container
 from kbbot.domain.models import IngestionJob, JobStatus, Source, SourceStatus, SourceType
 from kbbot.infrastructure.jobs.asyncio_queue import INTERRUPTED_BY_RESTART
 from kbbot.main import create_app
+from tests.helpers import sign_in
 
 
 async def _leave_unfinished_work(settings: Settings) -> tuple[Source, IngestionJob]:
@@ -53,6 +54,7 @@ def test_startup_fails_interrupted_jobs_and_releases_sources(
     source, job = asyncio.run(_leave_unfinished_work(migrated_settings))
 
     with TestClient(create_app(migrated_settings)) as client:
+        sign_in(client)
         container = client.app.state.container  # type: ignore[attr-defined]
         stored_job = client.portal.call(container.jobs.get, "demo", job.id)
         stored_source = client.portal.call(container.documents.get_source, "demo", source.id)

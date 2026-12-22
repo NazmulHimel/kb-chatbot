@@ -1,7 +1,8 @@
 """Structured JSON logging with request context.
 
-Every log line carries ``request_id`` and ``tenant_id`` (bound per request by
-:class:`RequestContextMiddleware`) and the middleware logs each request's latency. Personal
+Every log line of a request carries ``request_id`` (bound by
+:class:`RequestContextMiddleware`), and once the access token is read also ``tenant_id`` and
+``user_id``; the middleware logs each request's latency. Personal
 data (e-mails, phone and card numbers) is masked in every line, exceptions included, so a
 logged question never stores a customer's contact details.
 """
@@ -23,10 +24,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from kbbot.core.pii import mask_pii
 
 REQUEST_ID_HEADER = "x-request-id"
-TENANT_ID_HEADER = "x-tenant-id"
 DEFAULT_TENANT_ID = "demo"
 # Fields written by the logging pipeline itself; everything else may hold user text.
-_UNMASKED_FIELDS = frozenset({"timestamp", "level", "logger", "request_id", "tenant_id"})
+_UNMASKED_FIELDS = frozenset({"timestamp", "level", "logger", "request_id", "tenant_id", "user_id"})
 
 
 def mask_pii_processor(_logger: Any, _method: str, event_dict: Any) -> Any:
@@ -102,7 +102,9 @@ def log_step(step: str, **fields: Any) -> Iterator[None]:
 
 
 class RequestContextMiddleware:
-    """Pure ASGI middleware: binds request_id/tenant_id and logs request latency.
+    """Pure ASGI middleware: binds request_id and logs request latency.
+
+    The tenant is not taken from any header: the access token names it (``api.deps``).
 
     Written without ``BaseHTTPMiddleware`` so streaming (SSE) responses are not buffered.
     """
@@ -118,9 +120,8 @@ class RequestContextMiddleware:
 
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
         request_id = headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
-        tenant_id = headers.get(TENANT_ID_HEADER) or DEFAULT_TENANT_ID
         structlog.contextvars.clear_contextvars()
-        structlog.contextvars.bind_contextvars(request_id=request_id, tenant_id=tenant_id)
+        structlog.contextvars.bind_contextvars(request_id=request_id)
 
         status_code = 500
         start = time.perf_counter()

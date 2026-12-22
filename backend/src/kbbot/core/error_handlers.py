@@ -15,6 +15,7 @@ from kbbot.core.errors import (
     Conflict,
     DomainError,
     FetchFailed,
+    Forbidden,
     LLMOutputInvalid,
     LLMUnavailable,
     NotFound,
@@ -23,6 +24,7 @@ from kbbot.core.errors import (
     ServiceUnavailable,
     SQLExecutionFailed,
     SQLNotAnswerable,
+    Unauthenticated,
     UnsafeSQL,
     ValidationFailed,
 )
@@ -31,6 +33,8 @@ PROBLEM_JSON = "application/problem+json"
 PROBLEM_TYPE_BASE = "urn:kbbot:problem:"
 
 _STATUS_BY_ERROR: dict[type[DomainError], int] = {
+    Unauthenticated: 401,
+    Forbidden: 403,
     NotFound: 404,
     Conflict: 409,
     ValidationFailed: 422,
@@ -85,7 +89,12 @@ async def _domain_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)
     status = status_for(exc)
     log.info("request.domain_error", code=exc.code, status=status)
-    return problem_response(request, status=status, code=exc.code, detail=exc.message or None)
+    response = problem_response(request, status=status, code=exc.code, detail=exc.message or None)
+    if isinstance(exc, Unauthenticated):
+        response.headers["WWW-Authenticate"] = "Bearer"
+    if isinstance(exc, RateLimited) and exc.retry_after is not None:
+        response.headers["Retry-After"] = str(exc.retry_after)
+    return response
 
 
 async def _http_error(request: Request, exc: Exception) -> JSONResponse:

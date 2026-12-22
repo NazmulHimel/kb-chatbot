@@ -1,5 +1,6 @@
 """Domain entities and value objects (pure Python, no framework imports)."""
 
+from kbbot.domain.models.auth import Principal, RefreshToken
 from kbbot.domain.models.common import KnowledgeKind, Metadata, ReviewStatus, freeze, utcnow
 from kbbot.domain.models.conversation import Citation, Conversation, Message, Role
 from kbbot.domain.models.document import Chunk, Document, RetrievedChunk
@@ -45,7 +46,9 @@ __all__ = [
     "Message",
     "Metadata",
     "ParsedDocument",
+    "Principal",
     "Rating",
+    "RefreshToken",
     "RetrievedChunk",
     "ReviewStatus",
     "Role",

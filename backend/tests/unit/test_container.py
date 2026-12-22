@@ -1,13 +1,18 @@
 import sys
+from datetime import UTC, datetime
 
 import pytest
+from pydantic import SecretStr
 
 from kbbot.application.chat.answer_question import AnswerQuestion
 from kbbot.application.chat.rewrite import RewriteQuestion
 from kbbot.application.chat.router import RouteQuestion
 from kbbot.application.sql.generate_sql import GenerateSQL
-from kbbot.core.config import LLMSettings, RagSettings, Settings
-from kbbot.core.container import build_container, build_llm, build_reranker
+from kbbot.core import container as container_module
+from kbbot.core.config import AuthSettings, LLMSettings, RagSettings, Settings
+from kbbot.core.container import build_access_tokens, build_container, build_llm, build_reranker
+from kbbot.core.errors import Unauthenticated
+from kbbot.domain.models import Principal, UserRole
 from kbbot.infrastructure.clock import SystemClock
 from kbbot.infrastructure.embedding.bge_m3 import BgeM3Embedder
 from kbbot.infrastructure.llm.fallback import FallbackLLM
@@ -88,3 +93,49 @@ async def test_pdf_still_parses_when_docling_fails(
     document = await parser.parse(make_pdf([["Cash on delivery"]]), "cod.pdf")
     assert document.metadata["parser"] == "pypdf"
     assert "Cash on delivery" in document.markdown
+
+
+def test_access_tokens_use_the_configured_secret(settings: Settings) -> None:
+    auth = AuthSettings(secret_key=SecretStr("k" * 40), access_token_minutes=5)
+    configured = settings.model_copy(update={"auth": auth})
+    now = datetime(2026, 12, 22, tzinfo=UTC)
+    principal = Principal(tenant_id="demo", user_id="u", role=UserRole.USER)
+
+    token = build_access_tokens(configured).issue(principal, now)
+
+    assert build_access_tokens(configured).read(token, now) == principal  # survives a restart
+    assert build_access_tokens(configured).lifetime.total_seconds() == 300
+
+
+def test_without_a_secret_each_start_makes_its_own(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2026, 12, 22, tzinfo=UTC)
+    principal = Principal(tenant_id="demo", user_id="u", role=UserRole.USER)
+    warnings: list[str] = []
+    monkeypatch.setattr(container_module.log, "warning", lambda event, **_: warnings.append(event))
+
+    first = build_access_tokens(settings)
+
+    assert warnings == ["auth.random_secret"]
+
+    token = first.issue(principal, now)
+
+    assert first.read(token, now) == principal
+    with pytest.raises(Unauthenticated, match="Not a valid login"):
+        build_access_tokens(settings).read(token, now)
+
+
+async def test_login_limits_come_from_the_settings(settings: Settings) -> None:
+    auth = AuthSettings(free_login_failures=2, max_login_wait_seconds=10)
+    container = await build_container(settings.model_copy(update={"auth": auth}))
+    try:
+        attempts = container.login_state.attempts
+        now = datetime(2026, 12, 22, tzinfo=UTC)
+        attempts.failed("a@example.com", now)
+        assert attempts.wait_seconds("a@example.com", now) == 0
+        for _ in range(20):
+            attempts.failed("a@example.com", now)
+        assert attempts.wait_seconds("a@example.com", now) == 10
+    finally:
+        await container.aclose()

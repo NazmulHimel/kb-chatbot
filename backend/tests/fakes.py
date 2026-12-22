@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -25,6 +25,7 @@ from kbbot.domain.models import (
     Message,
     ParsedDocument,
     Rating,
+    RefreshToken,
     RetrievedChunk,
     ReviewStatus,
     Role,
@@ -791,17 +792,59 @@ if __debug__:
 
 
 class FakePasswordHasher:
-    """Readable, instant "hashes", so tests can see which password was stored."""
+    """Readable, instant "hashes", so tests can see which password was stored and checked."""
 
     def __init__(self) -> None:
         self.hashed: list[str] = []
+        self.verified: list[tuple[str, str]] = []
+        self.outdated: set[str] = set()  # hashes needs_rehash reports
 
     async def hash(self, password: str) -> str:
         self.hashed.append(password)
         return f"hashed:{password}"
 
     async def verify(self, password_hash: str, password: str) -> bool:
-        return password_hash == f"hashed:{password}"
+        self.verified.append((password_hash, password))
+        return password_hash in (f"hashed:{password}", f"old:{password}")
 
     def needs_rehash(self, password_hash: str) -> bool:
         return not password_hash.startswith("hashed:")
+
+
+class InMemoryRefreshTokenRepository:
+    def __init__(self) -> None:
+        self.items: dict[str, RefreshToken] = {}
+        self.expired_deleted_at: list[datetime] = []
+        self.lose_races = False  # use() fails as if another request had just used the token
+
+    async def add(self, token: RefreshToken) -> None:
+        self.items[token.id] = token
+
+    async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
+        return next((t for t in self.items.values() if t.token_hash == token_hash), None)
+
+    async def use(self, token_id: str, now: datetime) -> bool:
+        token = self.items[token_id]
+        if self.lose_races or token.used_at is not None or token.revoked_at is not None:
+            return False
+        self.items[token_id] = replace(token, used_at=now, updated_at=now)
+        return True
+
+    async def revoke_family(self, family_id: str, now: datetime) -> int:
+        return self._revoke(lambda t: t.family_id == family_id, now)
+
+    async def revoke_user(self, tenant_id: str, user_id: str, now: datetime) -> int:
+        return self._revoke(lambda t: (t.tenant_id, t.user_id) == (tenant_id, user_id), now)
+
+    def _revoke(self, matches: Callable[[RefreshToken], bool], now: datetime) -> int:
+        open_ = [t for t in self.items.values() if matches(t) and t.revoked_at is None]
+        for token in open_:
+            self.items[token.id] = replace(token, revoked_at=now, updated_at=now)
+        return len(open_)
+
+    async def delete_expired(self, now: datetime) -> int:
+        self.expired_deleted_at.append(now)
+        gone = [k for k, t in self.items.items() if t.expires_at <= now]
+        for key in gone:
+            del self.items[key]
+        return len(gone)

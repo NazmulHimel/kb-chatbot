@@ -7,9 +7,11 @@ from kbbot.core.error_handlers import PROBLEM_JSON, register_exception_handlers
 from kbbot.core.errors import (
     Conflict,
     DomainError,
+    Forbidden,
     LLMUnavailable,
     NotFound,
     RateLimited,
+    Unauthenticated,
     UnsafeSQL,
     ValidationFailed,
 )
@@ -32,6 +34,9 @@ def _app() -> FastAPI:
         "unsafe-sql": UnsafeSQL("DELETE is not allowed"),
         "llm": LLMUnavailable("Groq is down"),
         "rate": RateLimited("slow down"),
+        "rate-for": RateLimited("wait", retry_after=30),
+        "login": Unauthenticated("Please log in"),
+        "role": Forbidden("admins only"),
         "base": DomainError("generic"),
     }
 
@@ -59,6 +64,9 @@ def _app() -> FastAPI:
         ("unsafe-sql", 400, "unsafe-sql"),
         ("llm", 503, "llm-unavailable"),
         ("rate", 429, "rate-limited"),
+        ("rate-for", 429, "rate-limited"),
+        ("login", 401, "unauthenticated"),
+        ("role", 403, "forbidden"),
         ("base", 400, "domain-error"),
     ],
 )
@@ -102,3 +110,15 @@ def test_unknown_route_is_problem_json() -> None:
 
     assert response.status_code == 404
     assert response.headers["content-type"] == PROBLEM_JSON
+
+
+def test_a_missing_login_asks_for_a_bearer_token() -> None:
+    response = TestClient(_app()).get("/raise/login")
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert response.json()["detail"] == "Please log in"
+    assert "www-authenticate" not in TestClient(_app()).get("/raise/role").headers
+
+
+def test_a_known_wait_is_sent_as_retry_after() -> None:
+    assert TestClient(_app()).get("/raise/rate-for").headers["retry-after"] == "30"
+    assert "retry-after" not in TestClient(_app()).get("/raise/rate").headers

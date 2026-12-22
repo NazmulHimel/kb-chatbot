@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -11,6 +12,14 @@ from typing import Any, Literal
 import structlog
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from kbbot.application.auth.attempts import LoginAttempts
+from kbbot.application.auth.sessions import (
+    IssueLogin,
+    LogIn,
+    LoginState,
+    LogOut,
+    RefreshLogin,
+)
 from kbbot.application.chat.answer_question import AnswerQuestion
 from kbbot.application.chat.guardrails import Guardrails
 from kbbot.application.chat.rewrite import RewriteQuestion
@@ -44,6 +53,7 @@ from kbbot.core.concurrency import KeyedLock
 from kbbot.core.config import BACKEND_DIR, Settings
 from kbbot.domain.models import IngestionJob, RetrievedChunk
 from kbbot.domain.ports import (
+    AccessTokenPort,
     ChunkerPort,
     ClockPort,
     ConversationRepository,
@@ -56,6 +66,7 @@ from kbbot.domain.ports import (
     LLMPort,
     ParserPort,
     PasswordHasherPort,
+    RefreshTokenRepository,
     RerankerPort,
     SchemaAnnotationRepository,
     ShopDatabasePort,
@@ -72,6 +83,7 @@ from kbbot.infrastructure.db.repositories import (
     SqlFeedbackRepository,
     SqlIngestionJobRepository,
     SqlKnowledgeRepository,
+    SqlRefreshTokenRepository,
     SqlSchemaAnnotationRepository,
     SqlTenantRepository,
     SqlUserRepository,
@@ -93,6 +105,7 @@ from kbbot.infrastructure.parsing.registry import ParserRegistry
 from kbbot.infrastructure.parsing.text_parser import TextParser
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
 from kbbot.infrastructure.security.argon2_hasher import Argon2PasswordHasher
+from kbbot.infrastructure.security.jwt_tokens import JwtAccessTokens
 from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 from kbbot.infrastructure.storage.local_files import LocalFileStore
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
@@ -121,6 +134,9 @@ class Container:
     knowledge: KnowledgeRepository
     schema_annotations: SchemaAnnotationRepository
     users: UserRepository
+    refresh_tokens: RefreshTokenRepository
+    access_tokens: AccessTokenPort
+    login_state: LoginState
     llm: LLMPort
     embedder: EmbedderPort
     reranker: RerankerPort
@@ -411,7 +427,48 @@ class Container:
     @property
     def set_password(self) -> SetPassword:
         """A new password for a login (scripts/create_admin.py --reset-password)."""
-        return SetPassword(users=self.users, hasher=self.password_hasher, clock=self.clock)
+        return SetPassword(
+            users=self.users,
+            hasher=self.password_hasher,
+            refresh_tokens=self.refresh_tokens,
+            clock=self.clock,
+        )
+
+    @property
+    def issue_login(self) -> IssueLogin:
+        """A new access and refresh token for a user."""
+        return IssueLogin(
+            self.access_tokens,
+            self.refresh_tokens,
+            refresh_lifetime=timedelta(days=self.settings.auth.refresh_token_days),
+        )
+
+    @property
+    def log_in(self) -> LogIn:
+        """E-mail and password in, a login out (POST /auth/login)."""
+        return LogIn(
+            users=self.users,
+            hasher=self.password_hasher,
+            refresh_tokens=self.refresh_tokens,
+            issue=self.issue_login,
+            state=self.login_state,
+            clock=self.clock,
+        )
+
+    @property
+    def refresh_login(self) -> RefreshLogin:
+        """Swap a refresh token for a new pair (POST /auth/refresh)."""
+        return RefreshLogin(
+            users=self.users,
+            refresh_tokens=self.refresh_tokens,
+            issue=self.issue_login,
+            clock=self.clock,
+        )
+
+    @property
+    def log_out(self) -> LogOut:
+        """End a login (POST /auth/logout)."""
+        return LogOut(self.refresh_tokens, self.clock)
 
     def register_job_handlers(self) -> None:
         """Register every job kind; each job uses the ports wired at that moment."""
@@ -502,6 +559,16 @@ def build_llm(settings: Settings) -> LLMPort:
     return FallbackLLM(primary, secondary)
 
 
+def build_access_tokens(settings: Settings) -> JwtAccessTokens:
+    """JWT signer from the configured secret, or a random one for this process only."""
+    lifetime = timedelta(minutes=settings.auth.access_token_minutes)
+    if settings.auth.secret_key is not None:
+        return JwtAccessTokens(settings.auth.secret_key.get_secret_value(), lifetime=lifetime)
+    # Access tokens then end with the process; refresh tokens are stored, so logins survive.
+    log.warning("auth.random_secret", hint="set KBBOT_AUTH__SECRET_KEY")
+    return JwtAccessTokens(secrets.token_urlsafe(48), lifetime=lifetime)
+
+
 def build_reranker(settings: Settings) -> RerankerPort:
     """bge-reranker when the feature flag is on, otherwise a pass-through."""
     if not settings.rag.use_reranker:
@@ -556,6 +623,14 @@ async def build_container(settings: Settings) -> Container:
         knowledge=SqlKnowledgeRepository(sessions),
         schema_annotations=SqlSchemaAnnotationRepository(sessions),
         users=SqlUserRepository(sessions),
+        refresh_tokens=SqlRefreshTokenRepository(sessions),
+        access_tokens=build_access_tokens(settings),
+        login_state=LoginState(
+            LoginAttempts(
+                free_failures=settings.auth.free_login_failures,
+                max_wait_seconds=settings.auth.max_login_wait_seconds,
+            )
+        ),
         llm=build_llm(settings),
         embedder=BgeM3Embedder(
             model_name=settings.embedding.model_name,
