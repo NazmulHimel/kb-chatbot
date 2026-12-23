@@ -23,7 +23,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
-| 12.4 | In `backend`, in PowerShell (still open after 12.3; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
+| 12.5 | In `backend`, in PowerShell (still open after 12.4; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
 
@@ -275,6 +275,14 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - **Tried for real** on a **copy** of the data with bge-m3 and Groq, in Edge: a liked answer and a liked query appeared for review; the answer was changed in a second window, and approving showed the new text; `SELECT nope …` and `DELETE …` were refused with the reason; after the approval a question in other words was answered from the reviewed answer. A chat user gets 403. On a phone-sized screen in Bangla nothing sticks out.
   - **Tests:** 4 more backend tests (1554), 23 more frontend tests (392) and one more browser test (10). 52 behaviours were broken on purpose: 46 were caught at once, the other six after adding tests.
 - **12.4 Schema:** tables and columns with editable descriptions.
+
+  ✅ *Done, with these additions:*
+  - **Pages:** `/admin/schema` lists the shop's tables, `/admin/schema/<table>` has a field for the table and for each column, with type, key, join target, most common values and the comment from the table definition, which is used while a field is empty. Personal columns are marked: the bot cannot read them. "What the bot reads" shows the whole card.
+  - **Saving checks the version.** `PUT …/tables/{name}` replaces all descriptions of a table, so two admins could undo each other's work unnoticed. The card now has a `version` (made from the admin descriptions alone, so no migration), and `PUT` takes it back: 409 if other descriptions were saved since. The page then shows the new texts, keeps what was written, and shows the other text under a field that both have changed.
+  - **Unsaved changes:** the page asks before it is closed or left by a link. The browser's back button is not covered.
+  - **Missing parts are named:** if the backend lacks the shop database or a model (503 `service-unavailable`), the admin pages now show its reason instead of "not answering". 404 has its own text too.
+  - **Tried for real** on a **copy** of the data with bge-m3 and Groq, in Edge: "How many golden parcels did we have in total?" got 0; after describing `orders.status` with 'A "golden parcel" is a returned order' the same question got 147, the number in the database. Saving took 2.4 s with the model loaded. A chat user gets 403. On a phone-sized screen in Bangla nothing sticks out.
+  - **Tests:** 3 more backend tests (1557), 12 more frontend tests (404) and one more browser test (11). 43 behaviours were broken on purpose: 41 were caught at once, the other two after improving the tests.
 - **12.5 Insights:** gap report, votes, route mix, time per step (Recharts), and a table view for each chart.
 - **12.6 Conversations:** search and debug view. Widget keys are managed here too.
 

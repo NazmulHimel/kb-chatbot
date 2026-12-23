@@ -20,10 +20,22 @@ export function ProblemText({ error, refused }: { error: unknown; refused: strin
           {refused} {error.detail && <span lang="en">{error.detail}</span>}
         </>
       );
+    case 404:
+      return texts.notFound;
     case 429:
       return texts.rateLimited;
-    case 502:
     case 503:
+      // The backend answers, but a part of it is missing: a model or the shop database. Its
+      // reason says which, and what to do.
+      if (error.code === "service-unavailable") {
+        return (
+          <>
+            {texts.partMissing} {error.detail && <span lang="en">{error.detail}</span>}
+          </>
+        );
+      }
+      return texts.unavailable;
+    case 502:
     case 504:
       return texts.unavailable;
     default:

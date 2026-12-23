@@ -44,6 +44,7 @@ class TableCardOut(BaseModel):
     annotation: str | None
     columns: list[ColumnCardOut]
     text: str = Field(description="The card as embedded and as shown to the SQL model")
+    version: str = Field(description="Of the admin descriptions; send it back when saving")
 
     @classmethod
     def of(cls, card: TableCard) -> TableCardOut:
@@ -54,6 +55,7 @@ class TableCardOut(BaseModel):
             annotation=card.annotation,
             columns=[ColumnCardOut.of(c) for c in card.columns],
             text=card.text,
+            version=card.version,
         )
 
 
@@ -74,6 +76,10 @@ class TableAnnotationIn(BaseModel):
     description: str | None = Field(default=None, max_length=MAX_DESCRIPTION_CHARS)
     columns: dict[str, str | None] = Field(
         default_factory=dict, description="Column name -> description"
+    )
+    version: str | None = Field(
+        default=None,
+        description="As read with the table: 409 if other descriptions were saved since",
     )
 
 

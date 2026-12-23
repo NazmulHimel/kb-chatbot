@@ -117,7 +117,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 - [x] 12.1 Backend for the panel (conversations, statistics).
 - [x] 12.2 Frame and sources.
 - [x] 12.3 Knowledge review.
-- [ ] 12.4 Schema.
+- [x] 12.4 Schema.
 - [ ] 12.5 Insights.
 - [ ] 12.6 Conversations and widget keys.
 
@@ -135,7 +135,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-12.4, the shop's tables and columns with editable descriptions in the admin panel, on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
+12.5, insights in the admin panel (gap report, votes, route mix, time per step), on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
 
 **Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), and to 0009 (indexes only) the same day, again with permission and a backup (`data/app.before-0009.db`). It has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 

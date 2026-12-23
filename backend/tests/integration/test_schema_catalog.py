@@ -17,7 +17,13 @@ from kbbot.application.sql.schema_catalog import (
     is_sensitive,
     schema_vector_id,
 )
-from kbbot.core.errors import NotFound, ServiceUnavailable, SQLExecutionFailed, ValidationFailed
+from kbbot.core.errors import (
+    Conflict,
+    NotFound,
+    ServiceUnavailable,
+    SQLExecutionFailed,
+    ValidationFailed,
+)
 from kbbot.domain.models import (
     ColumnSchema,
     IngestionJob,
@@ -368,3 +374,39 @@ def test_annotation_model_rules() -> None:
         SchemaAnnotation(tenant_id="demo", table_name="orders", description=" ")
     with pytest.raises(ValidationFailed, match="column"):
         SchemaAnnotation(tenant_id="demo", table_name="orders", description="x", column_name="")
+
+
+async def test_only_the_descriptions_that_were_read_are_replaced(env: Env) -> None:
+    empty = (await env.catalog.card("demo", "orders")).version
+    first = await env.annotate.execute(
+        "demo", "orders", description="v1", columns={"status": "s1"}, seen=empty
+    )
+    assert first.version != empty
+    assert (await env.catalog.card("demo", "orders")).version == first.version
+    assert (await env.catalog.card("acme", "orders")).version == empty
+
+    before = dict(env.vectors.records)
+    with pytest.raises(Conflict):
+        await env.annotate.execute("demo", "orders", description="mine", columns={}, seen=empty)
+    assert (await env.catalog.card("demo", "orders")).annotation == "v1"
+    assert env.vectors.records == before
+
+    # The same text at another place is another version.
+    moved = await env.annotate.execute(
+        "demo", "orders", description="s1", columns={"status": "v1"}, seen=first.version
+    )
+    assert moved.version != first.version
+    back = await env.annotate.execute(
+        "demo", "orders", description=None, columns={}, seen=moved.version
+    )
+    assert back.version == empty
+
+
+async def test_a_column_that_is_gone_does_not_block_saving(env: Env) -> None:
+    old = SchemaAnnotation(
+        tenant_id="demo", table_name="orders", column_name="gone", description="x"
+    )
+    await env.annotations.replace_table_annotations("demo", "orders", [old])
+    seen = (await env.catalog.card("demo", "orders")).version
+    card = await env.annotate.execute("demo", "orders", description="v", columns={}, seen=seen)
+    assert card.annotation == "v"

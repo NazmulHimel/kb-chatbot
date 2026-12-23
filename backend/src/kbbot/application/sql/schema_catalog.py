@@ -18,6 +18,8 @@ the same text goes into the SQL prompt.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -27,7 +29,7 @@ from typing import Any
 import structlog
 
 from kbbot.core.concurrency import KeyedLock
-from kbbot.core.errors import NotFound, SQLExecutionFailed, ValidationFailed
+from kbbot.core.errors import Conflict, NotFound, SQLExecutionFailed, ValidationFailed
 from kbbot.domain.models import (
     ColumnSchema,
     IngestionJob,
@@ -79,6 +81,12 @@ def readable_columns(schema: Mapping[str, TableSchema]) -> dict[str, tuple[str, 
 
 def schema_vector_id(tenant_id: str, table: str) -> str:
     return f"schema:{tenant_id}:{table}"
+
+
+def descriptions_version(descriptions: Mapping[str | None, str | None]) -> str:
+    """Tells one set of admin descriptions (by column, None is the table) from another."""
+    given = sorted((column or "", text) for column, text in descriptions.items() if text)
+    return hashlib.sha256(json.dumps(given).encode()).hexdigest()[:16]
 
 
 def _quote(identifier: str) -> str:
@@ -140,6 +148,13 @@ class TableCard:
         lines.append("Columns:")
         lines.extend(c.line for c in self.columns)
         return "\n".join(lines)
+
+    @property
+    def version(self) -> str:
+        """Changes with the admin descriptions, and with nothing else."""
+        return descriptions_version(
+            {None: self.annotation, **{c.name: c.annotation for c in self.columns}}
+        )
 
     def column(self, name: str) -> ColumnCard | None:
         return next((c for c in self.columns if c.name == name), None)
@@ -334,8 +349,12 @@ class AnnotateTable:
         *,
         description: str | None,
         columns: Mapping[str, str | None],
+        seen: str | None = None,
     ) -> TableCard:
         """Blank or missing descriptions fall back to the DDL comment.
+
+        ``seen`` is the :attr:`TableCard.version` the admin has read. :class:`Conflict` if
+        somebody has saved other descriptions since, because this call replaces all of them.
 
         The new card is embedded before anything is saved, so an unavailable embedding
         model leaves the stored annotations unchanged.
@@ -359,6 +378,12 @@ class AnnotateTable:
             if text is not None and text.strip()
         ]
         async with self._index.lock(tenant_id):
+            if seen is not None:
+                stored = await self._annotations.list_annotations(tenant_id, table_name=table)
+                now = {a.column_name: a.description for a in stored}
+                # As on the card: without columns that the table no longer has.
+                if seen != descriptions_version({k: now.get(k) for k in (None, *known)}):
+                    raise Conflict("The descriptions have changed since you read them.")
             card = await self._catalog.card(tenant_id, table, annotations=annotations)
             records = await self._index.records(tenant_id, [card])
             await self._annotations.replace_table_annotations(tenant_id, table, annotations)

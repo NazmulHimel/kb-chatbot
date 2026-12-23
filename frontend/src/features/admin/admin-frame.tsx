@@ -1,6 +1,12 @@
 "use client";
 
-import { DatabaseIcon, GraduationCapIcon, type LucideIcon, MessageSquareIcon } from "lucide-react";
+import {
+  DatabaseIcon,
+  GraduationCapIcon,
+  type LucideIcon,
+  MessageSquareIcon,
+  TablePropertiesIcon,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -18,6 +24,7 @@ const CONTENT_ID = "content";
 const SECTIONS: { href: Route; name: keyof Dictionary["admin"]["sections"]; icon: LucideIcon }[] = [
   { href: "/admin/sources", name: "sources", icon: DatabaseIcon },
   { href: "/admin/knowledge", name: "knowledge", icon: GraduationCapIcon },
+  { href: "/admin/schema", name: "schema", icon: TablePropertiesIcon },
 ];
 
 /** Header and navigation around every admin page. */

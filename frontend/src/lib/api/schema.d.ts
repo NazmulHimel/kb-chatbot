@@ -461,7 +461,8 @@ export interface paths {
          * Annotate Table
          * @description Replace the table's admin descriptions and re-index its card right away.
          *
-         *     404 for an unknown table, 422 for an unknown column, 503 (nothing saved) when the
+         *     404 for an unknown table, 409 if the descriptions are no longer those of the given
+         *     ``version``, 422 for an unknown column, 503 (nothing saved) when the
          *     embedding model is unavailable.
          */
         put: operations["annotate_table_api_v1_admin_schema_tables__name__put"];
@@ -1845,6 +1846,11 @@ export interface components {
             columns?: {
                 [key: string]: string | null;
             };
+            /**
+             * Version
+             * @description As read with the table: 409 if other descriptions were saved since
+             */
+            version?: string | null;
         };
         /** TableCardOut */
         TableCardOut: {
@@ -1863,6 +1869,11 @@ export interface components {
              * @description The card as embedded and as shown to the SQL model
              */
             text: string;
+            /**
+             * Version
+             * @description Of the admin descriptions; send it back when saving
+             */
+            version: string;
         };
         /** TableList */
         TableList: {

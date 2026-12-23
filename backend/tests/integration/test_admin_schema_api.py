@@ -75,6 +75,20 @@ def test_put_saves_descriptions_and_reindexes(api: TestClient) -> None:
     assert "schema:demo:orders" in {h.id for h in hits}
 
 
+def test_put_refuses_to_replace_descriptions_nobody_has_read(api: TestClient) -> None:
+    read = api.get(f"{BASE}/tables/orders").json()["version"]
+    mine = {"description": "Mine", "version": read}
+    saved = api.put(f"{BASE}/tables/orders", json=mine).json()
+    late = api.put(f"{BASE}/tables/orders", json={"description": "Late", "version": read})
+    assert late.status_code == 409
+    assert late.json()["type"].endswith(":conflict")
+    assert api.get(f"{BASE}/tables/orders").json() == saved
+    again = api.put(
+        f"{BASE}/tables/orders", json={"description": "Late", "version": saved["version"]}
+    )
+    assert again.json()["annotation"] == "Late"
+
+
 @pytest.mark.parametrize(
     ("table", "body", "status"),
     [

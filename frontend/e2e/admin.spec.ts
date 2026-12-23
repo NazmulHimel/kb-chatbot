@@ -106,3 +106,55 @@ test("an admin reviews what the bot has learned", async ({ page, context }) => {
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Nothing is waiting for review.")).toBeVisible();
 });
+
+test("an admin describes a shop table", async ({ page, context }) => {
+  await page.goto("/admin/schema/orders");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fschema%2Forders$/);
+  await logIn(page);
+  await expect(page.getByRole("heading", { name: "orders", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "All tables" }).click();
+  await expect(page).toHaveURL(/\/admin\/schema$/);
+
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/")) calls.push(request.url());
+  });
+  await page.reload();
+  await expect(page.getByRole("link", { name: "Shop tables" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.getByRole("link", { name: "orders", exact: true }).click();
+  const status = page.getByLabel("Description of status");
+  await expect(status).toBeVisible();
+  expect(calls).toEqual([]);
+
+  // Leaving with a text that is not saved: the browser asks, and stays here.
+  await status.fill("Where the order is");
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.getByRole("link", { name: "Sources" }).click();
+  await expect(status).toHaveValue("Where the order is");
+  await expect(page).toHaveURL(/\/admin\/schema\/orders$/);
+
+  // Someone else describes the table meanwhile: both texts are kept.
+  const other = await context.newPage();
+  await other.goto("/admin/schema/orders");
+  await other.getByLabel("Description of the table").fill("Customer orders");
+  await other.getByRole("button", { name: "Save" }).click();
+  await expect(other.getByText(/^Saved\./)).toBeVisible();
+  await other.close();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("nothing was saved");
+  await expect(page.getByLabel("Description of the table")).toHaveValue("Customer orders");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(/^Saved\./)).toBeVisible();
+  await page.getByText("What the bot reads").click();
+  await expect(page.locator("pre")).toContainText("Description: Customer orders");
+  await expect(page.locator("pre")).toContainText("Where the order is");
+
+  await page.getByRole("link", { name: "All tables" }).click();
+  await expect(page.getByText("1 described by an admin")).toBeVisible();
+
+  await page.goto("/admin/schema/no%20such%20table");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("does not exist");
+});

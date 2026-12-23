@@ -47,11 +47,12 @@ async def annotate_table(
 ) -> TableCardOut:
     """Replace the table's admin descriptions and re-index its card right away.
 
-    404 for an unknown table, 422 for an unknown column, 503 (nothing saved) when the
+    404 for an unknown table, 409 if the descriptions are no longer those of the given
+    ``version``, 422 for an unknown column, 503 (nothing saved) when the
     embedding model is unavailable.
     """
     card = await container.annotate_table.execute(
-        tenant_id, name, description=body.description, columns=body.columns
+        tenant_id, name, description=body.description, columns=body.columns, seen=body.version
     )
     return TableCardOut.of(card)
 
