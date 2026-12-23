@@ -31,6 +31,8 @@ from kbbot.application.ingestion.faq import ImportFaqDocuments
 from kbbot.application.ingestion.handlers import IngestionHandlers
 from kbbot.application.ingestion.ingest_document import IngestDocument
 from kbbot.application.ingestion.submit import SubmitUpload, SubmitUrl
+from kbbot.application.insights.inspect_conversation import InspectConversation
+from kbbot.application.insights.stats import ReportStats
 from kbbot.application.learning.gap_report import ReportGaps
 from kbbot.application.learning.library import KnowledgeLibrary
 from kbbot.application.learning.outdated import FlagOutdatedAnswers
@@ -67,6 +69,7 @@ from kbbot.domain.ports import (
     FeedbackRepository,
     FileStorePort,
     IngestionJobRepository,
+    InsightsRepository,
     KnowledgeRepository,
     LLMPort,
     ParserPort,
@@ -83,6 +86,7 @@ from kbbot.domain.ports import (
 )
 from kbbot.infrastructure.clock import SystemClock
 from kbbot.infrastructure.db.engine import create_engine, create_session_factory, ping
+from kbbot.infrastructure.db.insights import SqlInsightsRepository
 from kbbot.infrastructure.db.migrations import current_revision, head_revision
 from kbbot.infrastructure.db.repositories import (
     SqlConversationRepository,
@@ -140,6 +144,7 @@ class Container:
     jobs: IngestionJobRepository
     conversations: ConversationRepository
     feedback: FeedbackRepository
+    insights: InsightsRepository
     knowledge: KnowledgeRepository
     schema_annotations: SchemaAnnotationRepository
     users: UserRepository
@@ -279,6 +284,21 @@ class Container:
             clock=self.clock,
             window_days=self.settings.learning.gap_window_days,
             similarity=self.settings.learning.gap_similarity,
+        )
+
+    @property
+    def report_stats(self) -> ReportStats:
+        """Votes, route mix and time per step."""
+        return ReportStats(insights=self.insights, clock=self.clock)
+
+    @property
+    def inspect_conversation(self) -> InspectConversation:
+        """Any user's conversation with the sources of its answers, for admins."""
+        return InspectConversation(
+            conversations=self.conversations,
+            documents=self.documents,
+            knowledge=self.knowledge,
+            feedback=self.feedback,
         )
 
     @property
@@ -651,6 +671,7 @@ async def build_container(settings: Settings) -> Container:
         jobs=jobs,
         conversations=SqlConversationRepository(sessions),
         feedback=SqlFeedbackRepository(sessions),
+        insights=SqlInsightsRepository(sessions),
         knowledge=SqlKnowledgeRepository(sessions),
         schema_annotations=SqlSchemaAnnotationRepository(sessions),
         users=SqlUserRepository(sessions),

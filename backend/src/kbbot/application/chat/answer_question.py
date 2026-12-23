@@ -59,6 +59,7 @@ from kbbot.core.errors import (
 )
 from kbbot.domain.ids import new_id
 from kbbot.domain.models import (
+    STOPPED,
     Citation,
     Conversation,
     KnowledgeKind,
@@ -78,7 +79,6 @@ from kbbot.prompts import render_prompt
 log = structlog.get_logger(__name__)
 
 NO_ANSWER = "NO_ANSWER"
-STOPPED = "stopped"  # error code of an answer whose reader left
 DONT_KNOW = {
     Language.EN: (
         "I'm sorry, I don't know the answer to that. "

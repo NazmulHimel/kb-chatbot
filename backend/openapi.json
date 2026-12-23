@@ -1687,6 +1687,296 @@
         }
       }
     },
+    "/api/v1/admin/stats": {
+      "get": {
+        "tags": [
+          "admin: insights"
+        ],
+        "summary": "Stats",
+        "description": "Questions, how their answers ended, votes, route mix, time per step and tokens.",
+        "operationId": "stats_api_v1_admin_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "The last n x 24 hours",
+              "default": 7,
+              "title": "Days"
+            },
+            "description": "The last n x 24 hours"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/conversations": {
+      "get": {
+        "tags": [
+          "admin: conversations"
+        ],
+        "summary": "Search Conversations",
+        "description": "Conversations of all users, most recently used first. `route`, `outcome` and `rating`\nhave to fit the same answer; with a period, one from that period.",
+        "operationId": "search_conversations_api_v1_admin_conversations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text in a question or an answer",
+              "title": "Q"
+            },
+            "description": "Text in a question or an answer"
+          },
+          {
+            "name": "route",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Route"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Route"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AnswerOutcome"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How the answer ended",
+              "title": "Outcome"
+            },
+            "description": "How the answer ended"
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Rating"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rating"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With a time zone",
+              "title": "Since"
+            },
+            "description": "With a time zone"
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "With a time zone; not included",
+              "title": "Until"
+            },
+            "description": "With a time zone; not included"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next` of the previous list",
+              "title": "Before"
+            },
+            "description": "`next` of the previous list"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConversationList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/conversations/{conversation_id}": {
+      "get": {
+        "tags": [
+          "admin: conversations"
+        ],
+        "summary": "Inspect Conversation",
+        "description": "Any user's conversation with its last `limit` messages: route, sources, SQL, timings,\ntokens and votes of each answer.",
+        "operationId": "inspect_conversation_api_v1_admin_conversations__conversation_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConversationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/resync": {
       "post": {
         "tags": [
@@ -1847,6 +2137,437 @@
   },
   "components": {
     "schemas": {
+      "AdminConversationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminConversationSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next",
+            "description": "Send it as `before` for more; null at the end"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next"
+        ],
+        "title": "AdminConversationList",
+        "description": "Conversations of all users, most recently used first."
+      },
+      "AdminConversationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The start of the first question"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When the last question was asked"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "Starts with `visitor:` for widget visitors"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/AdminMessageOut"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "description": "There are older messages than these"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "user_id",
+          "messages",
+          "has_more"
+        ],
+        "title": "AdminConversationOut",
+        "description": "A conversation and its most recent messages, oldest first."
+      },
+      "AdminConversationSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "The start of the first question"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When the last question was asked"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "Starts with `visitor:` for widget visitors"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "description": "Answered with \"I don't know\""
+          },
+          "thumbs_up": {
+            "type": "integer",
+            "title": "Thumbs Up"
+          },
+          "thumbs_down": {
+            "type": "integer",
+            "title": "Thumbs Down"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "user_id",
+          "questions",
+          "unknown",
+          "thumbs_up",
+          "thumbs_down"
+        ],
+        "title": "AdminConversationSummary",
+        "description": "A conversation in the list; the counts are over the whole conversation."
+      },
+      "AdminMessageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationOut"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Route"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Language"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "answered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered"
+          },
+          "sql": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql",
+            "description": "The query; its rows are not stored"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "from_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Verified",
+            "description": "A reviewed answer was among the sources"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error code if the answer broke off; `stopped` if its reader stopped it"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rating"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the caller rated this answer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a question"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked",
+            "description": "Why the guardrails refused the question"
+          },
+          "standalone_question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Standalone Question",
+            "description": "The question after rewriting"
+          },
+          "route_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Reason"
+          },
+          "route_wanted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Route"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the router chose, if the caller may not use shop data"
+          },
+          "sql_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql Error",
+            "description": "Error code if the shop data gave no answer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "timings_ms": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Timings Ms"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "passages": {
+            "items": {
+              "$ref": "#/components/schemas/UsedPassageOut"
+            },
+            "type": "array",
+            "title": "Passages"
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/VoteOut"
+            },
+            "type": "array",
+            "title": "Votes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "content",
+          "created_at",
+          "citations",
+          "outcome",
+          "blocked",
+          "standalone_question",
+          "route_reason",
+          "route_wanted",
+          "sql_error",
+          "model",
+          "timings_ms",
+          "usage",
+          "passages",
+          "votes"
+        ],
+        "title": "AdminMessageOut",
+        "description": "A stored message with everything recorded about it. ``rating`` is not filled here: see\n``votes``."
+      },
+      "AnswerOutcome": {
+        "type": "string",
+        "enum": [
+          "answered",
+          "unknown",
+          "refused",
+          "stopped",
+          "failed"
+        ],
+        "title": "AnswerOutcome",
+        "description": "How an answer ended."
+      },
       "ApproveRequest": {
         "properties": {
           "updated_at": {
@@ -2687,6 +3408,17 @@
         "title": "JobStatus",
         "description": "Lifecycle of a background ingestion job."
       },
+      "KnowledgeKind": {
+        "type": "string",
+        "enum": [
+          "chunk",
+          "verified_answer",
+          "schema",
+          "sql_example"
+        ],
+        "title": "KnowledgeKind",
+        "description": "What a row in the vector store represents."
+      },
       "Language": {
         "type": "string",
         "enum": [
@@ -2930,6 +3662,44 @@
         "title": "MetaEvent",
         "description": "Always first."
       },
+      "OutcomesOut": {
+        "properties": {
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "unknown": {
+            "type": "integer",
+            "title": "Unknown",
+            "description": "\"I don't know\""
+          },
+          "refused": {
+            "type": "integer",
+            "title": "Refused",
+            "description": "Refused by the guardrails"
+          },
+          "stopped": {
+            "type": "integer",
+            "title": "Stopped",
+            "description": "Stopped by the reader"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Broken off by an error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answered",
+          "unknown",
+          "refused",
+          "stopped",
+          "failed"
+        ],
+        "title": "OutcomesOut",
+        "description": "How the answers ended."
+      },
       "PassageOut": {
         "properties": {
           "id": {
@@ -3027,6 +3797,23 @@
         ],
         "title": "Route",
         "description": "Which answer path handles a question."
+      },
+      "RouteCountOut": {
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/Route"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route",
+          "count"
+        ],
+        "title": "RouteCountOut"
       },
       "SQLExampleEdit": {
         "properties": {
@@ -3319,6 +4106,112 @@
         "title": "SqlEvent",
         "description": "The shop data behind the answer."
       },
+      "StatsOut": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions",
+            "description": "Can be more than the answers: one that failed before its first word is not stored"
+          },
+          "conversations": {
+            "type": "integer",
+            "title": "Conversations",
+            "description": "In which these questions were asked"
+          },
+          "outcomes": {
+            "$ref": "#/components/schemas/OutcomesOut"
+          },
+          "thumbs_up": {
+            "type": "integer",
+            "title": "Thumbs Up",
+            "description": "Votes given since then, also on older answers"
+          },
+          "thumbs_down": {
+            "type": "integer",
+            "title": "Thumbs Down"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/RouteCountOut"
+            },
+            "type": "array",
+            "title": "Routes",
+            "description": "Every route; refused questions have none"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepTimeOut"
+            },
+            "type": "array",
+            "title": "Steps",
+            "description": "Only complete answers: neither refused nor broken off"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "llm_calls": {
+            "type": "integer",
+            "title": "Llm Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "questions",
+          "conversations",
+          "outcomes",
+          "thumbs_up",
+          "thumbs_down",
+          "routes",
+          "steps",
+          "prompt_tokens",
+          "completion_tokens",
+          "llm_calls"
+        ],
+        "title": "StatsOut",
+        "description": "The chat of one tenant since `since`."
+      },
+      "StepTimeOut": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "title": "Step"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Answers that had this step"
+          },
+          "average_ms": {
+            "type": "number",
+            "title": "Average Ms"
+          },
+          "p95_ms": {
+            "type": "number",
+            "title": "P95 Ms",
+            "description": "95% of the answers were at least as fast"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "count",
+          "average_ms",
+          "p95_ms"
+        ],
+        "title": "StepTimeOut",
+        "description": "`first_token` and `total` are counted from the question, the others are one step."
+      },
       "SubmissionOut": {
         "properties": {
           "source": {
@@ -3543,6 +4436,101 @@
         "title": "UrlSubmission",
         "description": "A web page to ingest."
       },
+      "UsageOut": {
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens",
+            "default": 0
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens",
+            "default": 0
+          },
+          "llm_calls": {
+            "type": "integer",
+            "title": "Llm Calls",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "UsageOut"
+      },
+      "UsedPassageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "Its number in the answer, `[index]`"
+          },
+          "cited": {
+            "type": "boolean",
+            "title": "Cited"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null if it has changed or is gone"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Null if it has changed or is gone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "index",
+          "cited",
+          "kind",
+          "title",
+          "uri",
+          "text"
+        ],
+        "title": "UsedPassageOut",
+        "description": "A passage or reviewed answer the model was given, as it is stored now."
+      },
       "UserOut": {
         "properties": {
           "id": {
@@ -3743,6 +4731,36 @@
         ],
         "title": "VerifiedAnswerOut",
         "description": "A question and its answer, reused for similar questions once approved."
+      },
+      "VoteOut": {
+        "properties": {
+          "rating": {
+            "$ref": "#/components/schemas/Rating"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rating",
+          "comment",
+          "created_at"
+        ],
+        "title": "VoteOut"
       },
       "WidgetKeyIn": {
         "properties": {

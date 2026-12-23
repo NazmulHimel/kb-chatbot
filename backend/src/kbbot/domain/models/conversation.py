@@ -18,6 +18,19 @@ class Role(StrEnum):
     SYSTEM = "system"
 
 
+STOPPED = "stopped"  # error code of an answer whose reader left
+
+
+class AnswerOutcome(StrEnum):
+    """How an answer ended."""
+
+    ANSWERED = "answered"
+    UNKNOWN = "unknown"  # "I don't know"
+    REFUSED = "refused"  # by the guardrails, before any model call
+    STOPPED = "stopped"  # by its reader
+    FAILED = "failed"  # broke off with an error
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Citation:
     """Evidence behind an answer: a document chunk or an SQL query."""
@@ -56,3 +69,15 @@ class Message:
     metadata: Metadata = field(default_factory=freeze)
     id: str = field(default_factory=new_id)
     created_at: datetime = field(default_factory=utcnow)
+
+    @property
+    def outcome(self) -> AnswerOutcome | None:
+        """None for a question. The admin statistics decide the same in SQL."""
+        if self.role is not Role.ASSISTANT:
+            return None
+        if self.metadata.get("blocked") is not None:
+            return AnswerOutcome.REFUSED
+        if (error := self.metadata.get("error")) is not None:
+            return AnswerOutcome.STOPPED if error == STOPPED else AnswerOutcome.FAILED
+        unknown = self.metadata.get("answered") is False
+        return AnswerOutcome.UNKNOWN if unknown else AnswerOutcome.ANSWERED

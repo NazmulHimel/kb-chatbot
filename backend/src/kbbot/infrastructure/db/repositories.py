@@ -386,6 +386,20 @@ class SqlFeedbackRepository:
             )
             return [mappers.feedback_from_row(r) for r in rows]
 
+    async def list_for_messages(self, tenant_id: str, message_ids: Sequence[str]) -> list[Feedback]:
+        if not message_ids:
+            return []
+        async with self._sessions() as session:
+            rows = await session.scalars(
+                select(FeedbackRow)
+                .where(
+                    FeedbackRow.tenant_id == tenant_id,
+                    FeedbackRow.message_id.in_(list(message_ids)),
+                )
+                .order_by(FeedbackRow.created_at, FeedbackRow.id)
+            )
+            return [mappers.feedback_from_row(r) for r in rows]
+
     async def ratings_by(
         self, tenant_id: str, user_id: str | None, message_ids: Sequence[str]
     ) -> dict[str, Rating]:

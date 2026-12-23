@@ -501,6 +501,9 @@ class InMemoryFeedbackRepository:
     async def list_for_message(self, tenant_id: str, message_id: str) -> list[Feedback]:
         return [f for f in self.items if f.tenant_id == tenant_id and f.message_id == message_id]
 
+    async def list_for_messages(self, tenant_id: str, message_ids: Sequence[str]) -> list[Feedback]:
+        return [f for f in self.items if f.tenant_id == tenant_id and f.message_id in message_ids]
+
     async def ratings_by(
         self, tenant_id: str, user_id: str | None, message_ids: Sequence[str]
     ) -> dict[str, Rating]:

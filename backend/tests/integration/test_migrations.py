@@ -76,3 +76,19 @@ def test_feedback_survives_the_knowledge_id_migration(tmp_path: Path) -> None:
         rows = conn.execute(select(feedback.id, feedback.rating, feedback.knowledge_id)).all()
     engine.dispose()
     assert [tuple(r) for r in rows] == [("f", "up", None)]
+
+
+def test_the_message_indexes_can_go_back_and_forth(db_path: Path) -> None:
+    url = f"sqlite+aiosqlite:///{db_path.as_posix()}"
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+
+    def names() -> set[str | None]:
+        return {i["name"] for i in inspect(engine).get_indexes("messages")}
+
+    new = {"ix_messages_tenant_conversation_created", "ix_messages_tenant_created"}
+    assert names() == new
+    command.downgrade(alembic_config(url), "0008")
+    assert names() == {"ix_messages_tenant_conversation"}
+    migrate(url)
+    assert names() == new
+    engine.dispose()

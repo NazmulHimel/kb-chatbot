@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends
 
 from kbbot.api.deps import require_admin, require_user
 from kbbot.api.v1.routers import (
+    admin_conversations,
     admin_insights,
     admin_knowledge,
     admin_resync,
@@ -45,6 +46,7 @@ admins.include_router(jobs.router)
 admins.include_router(admin_schema.router)
 admins.include_router(admin_knowledge.router)
 admins.include_router(admin_insights.router)
+admins.include_router(admin_conversations.router)
 admins.include_router(admin_resync.router)
 admins.include_router(admin_widget_keys.router)
 

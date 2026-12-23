@@ -678,6 +678,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stats
+         * @description Questions, how their answers ended, votes, route mix, time per step and tokens.
+         */
+        get: operations["stats_api_v1_admin_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Conversations
+         * @description Conversations of all users, most recently used first. `route`, `outcome` and `rating`
+         *     have to fit the same answer; with a period, one from that period.
+         */
+        get: operations["search_conversations_api_v1_admin_conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect Conversation
+         * @description Any user's conversation with its last `limit` messages: route, sources, SQL, timings,
+         *     tokens and votes of each answer.
+         */
+        get: operations["inspect_conversation_api_v1_admin_conversations__conversation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/resync": {
         parameters: {
             query?: never;
@@ -752,6 +814,175 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AdminConversationList
+         * @description Conversations of all users, most recently used first.
+         */
+        AdminConversationList: {
+            /** Items */
+            items: components["schemas"]["AdminConversationSummary"][];
+            /**
+             * Next
+             * @description Send it as `before` for more; null at the end
+             */
+            next: string | null;
+        };
+        /**
+         * AdminConversationOut
+         * @description A conversation and its most recent messages, oldest first.
+         */
+        AdminConversationOut: {
+            /** Id */
+            id: string;
+            /**
+             * Title
+             * @description The start of the first question
+             */
+            title: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When the last question was asked
+             */
+            updated_at: string;
+            /**
+             * User Id
+             * @description Starts with `visitor:` for widget visitors
+             */
+            user_id: string | null;
+            /** Messages */
+            messages: components["schemas"]["AdminMessageOut"][];
+            /**
+             * Has More
+             * @description There are older messages than these
+             */
+            has_more: boolean;
+        };
+        /**
+         * AdminConversationSummary
+         * @description A conversation in the list; the counts are over the whole conversation.
+         */
+        AdminConversationSummary: {
+            /** Id */
+            id: string;
+            /**
+             * Title
+             * @description The start of the first question
+             */
+            title: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When the last question was asked
+             */
+            updated_at: string;
+            /**
+             * User Id
+             * @description Starts with `visitor:` for widget visitors
+             */
+            user_id: string | null;
+            /** Questions */
+            questions: number;
+            /**
+             * Unknown
+             * @description Answered with "I don't know"
+             */
+            unknown: number;
+            /** Thumbs Up */
+            thumbs_up: number;
+            /** Thumbs Down */
+            thumbs_down: number;
+        };
+        /**
+         * AdminMessageOut
+         * @description A stored message with everything recorded about it. ``rating`` is not filled here: see
+         *     ``votes``.
+         */
+        AdminMessageOut: {
+            /** Id */
+            id: string;
+            role: components["schemas"]["Role"];
+            /** Content */
+            content: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Citations */
+            citations: components["schemas"]["CitationOut"][];
+            route?: components["schemas"]["Route"] | null;
+            language?: components["schemas"]["Language"] | null;
+            /** Answered */
+            answered?: boolean | null;
+            /**
+             * Sql
+             * @description The query; its rows are not stored
+             */
+            sql?: string | null;
+            /** Row Count */
+            row_count?: number | null;
+            /**
+             * From Verified
+             * @description A reviewed answer was among the sources
+             */
+            from_verified?: boolean | null;
+            /**
+             * Error
+             * @description Error code if the answer broke off; `stopped` if its reader stopped it
+             */
+            error?: string | null;
+            /** @description How the caller rated this answer */
+            rating?: components["schemas"]["Rating"] | null;
+            /** @description Null for a question */
+            outcome: components["schemas"]["AnswerOutcome"] | null;
+            /**
+             * Blocked
+             * @description Why the guardrails refused the question
+             */
+            blocked: string | null;
+            /**
+             * Standalone Question
+             * @description The question after rewriting
+             */
+            standalone_question: string | null;
+            /** Route Reason */
+            route_reason: string | null;
+            /** @description What the router chose, if the caller may not use shop data */
+            route_wanted: components["schemas"]["Route"] | null;
+            /**
+             * Sql Error
+             * @description Error code if the shop data gave no answer
+             */
+            sql_error: string | null;
+            /** Model */
+            model: string | null;
+            /** Timings Ms */
+            timings_ms: {
+                [key: string]: number;
+            };
+            usage: components["schemas"]["UsageOut"] | null;
+            /** Passages */
+            passages: components["schemas"]["UsedPassageOut"][];
+            /** Votes */
+            votes: components["schemas"]["VoteOut"][];
+        };
+        /**
+         * AnswerOutcome
+         * @description How an answer ended.
+         * @enum {string}
+         */
+        AnswerOutcome: "answered" | "unknown" | "refused" | "stopped" | "failed";
         /**
          * ApproveRequest
          * @description Optional: without it, whatever text the item has now is approved.
@@ -1185,6 +1416,12 @@ export interface components {
          */
         JobStatus: "queued" | "running" | "succeeded" | "failed";
         /**
+         * KnowledgeKind
+         * @description What a row in the vector store represents.
+         * @enum {string}
+         */
+        KnowledgeKind: "chunk" | "verified_answer" | "schema" | "sql_example";
+        /**
          * Language
          * @description Supported answer languages.
          * @enum {string}
@@ -1294,6 +1531,34 @@ export interface components {
             route: components["schemas"]["Route"] | null;
         };
         /**
+         * OutcomesOut
+         * @description How the answers ended.
+         */
+        OutcomesOut: {
+            /** Answered */
+            answered: number;
+            /**
+             * Unknown
+             * @description "I don't know"
+             */
+            unknown: number;
+            /**
+             * Refused
+             * @description Refused by the guardrails
+             */
+            refused: number;
+            /**
+             * Stopped
+             * @description Stopped by the reader
+             */
+            stopped: number;
+            /**
+             * Failed
+             * @description Broken off by an error
+             */
+            failed: number;
+        };
+        /**
          * PassageOut
          * @description The whole passage behind a citation, which itself only holds its first characters.
          */
@@ -1353,6 +1618,12 @@ export interface components {
          * @enum {string}
          */
         Route: "rag" | "sql" | "hybrid" | "chitchat";
+        /** RouteCountOut */
+        RouteCountOut: {
+            route: components["schemas"]["Route"];
+            /** Count */
+            count: number;
+        };
         /** SQLExampleEdit */
         SQLExampleEdit: {
             /** Question */
@@ -1483,6 +1754,71 @@ export interface components {
             truncated: boolean;
         };
         /**
+         * StatsOut
+         * @description The chat of one tenant since `since`.
+         */
+        StatsOut: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Questions
+             * @description Can be more than the answers: one that failed before its first word is not stored
+             */
+            questions: number;
+            /**
+             * Conversations
+             * @description In which these questions were asked
+             */
+            conversations: number;
+            outcomes: components["schemas"]["OutcomesOut"];
+            /**
+             * Thumbs Up
+             * @description Votes given since then, also on older answers
+             */
+            thumbs_up: number;
+            /** Thumbs Down */
+            thumbs_down: number;
+            /**
+             * Routes
+             * @description Every route; refused questions have none
+             */
+            routes: components["schemas"]["RouteCountOut"][];
+            /**
+             * Steps
+             * @description Only complete answers: neither refused nor broken off
+             */
+            steps: components["schemas"]["StepTimeOut"][];
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Llm Calls */
+            llm_calls: number;
+        };
+        /**
+         * StepTimeOut
+         * @description `first_token` and `total` are counted from the question, the others are one step.
+         */
+        StepTimeOut: {
+            /** Step */
+            step: string;
+            /**
+             * Count
+             * @description Answers that had this step
+             */
+            count: number;
+            /** Average Ms */
+            average_ms: number;
+            /**
+             * P95 Ms
+             * @description 95% of the answers were at least as fast
+             */
+            p95_ms: number;
+        };
+        /**
          * SubmissionOut
          * @description Returned with 202 Accepted: ingestion runs in the background.
          */
@@ -1577,6 +1913,50 @@ export interface components {
              */
             force?: boolean;
         };
+        /** UsageOut */
+        UsageOut: {
+            /**
+             * Prompt Tokens
+             * @default 0
+             */
+            prompt_tokens?: number;
+            /**
+             * Completion Tokens
+             * @default 0
+             */
+            completion_tokens?: number;
+            /**
+             * Llm Calls
+             * @default 0
+             */
+            llm_calls?: number;
+        };
+        /**
+         * UsedPassageOut
+         * @description A passage or reviewed answer the model was given, as it is stored now.
+         */
+        UsedPassageOut: {
+            /** Id */
+            id: string;
+            /**
+             * Index
+             * @description Its number in the answer, `[index]`
+             */
+            index: number;
+            /** Cited */
+            cited: boolean;
+            /** @description Null if it has changed or is gone */
+            kind: components["schemas"]["KnowledgeKind"] | null;
+            /** Title */
+            title: string | null;
+            /** Uri */
+            uri: string | null;
+            /**
+             * Text
+             * @description Null if it has changed or is gone
+             */
+            text: string | null;
+        };
         /**
          * UserOut
          * @description The logged-in user.
@@ -1668,6 +2048,17 @@ export interface components {
              * @description A passage it is based on has changed or is gone. Not used until an admin approves it again
              */
             outdated: boolean;
+        };
+        /** VoteOut */
+        VoteOut: {
+            rating: components["schemas"]["Rating"];
+            /** Comment */
+            comment: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * WidgetKeyIn
@@ -2786,6 +3177,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GapReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stats_api_v1_admin_stats_get: {
+        parameters: {
+            query?: {
+                /** @description The last n x 24 hours */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_conversations_api_v1_admin_conversations_get: {
+        parameters: {
+            query?: {
+                /** @description Text in a question or an answer */
+                q?: string | null;
+                route?: components["schemas"]["Route"] | null;
+                /** @description How the answer ended */
+                outcome?: components["schemas"]["AnswerOutcome"] | null;
+                rating?: components["schemas"]["Rating"] | null;
+                /** @description With a time zone */
+                since?: string | null;
+                /** @description With a time zone; not included */
+                until?: string | null;
+                limit?: number;
+                /** @description `next` of the previous list */
+                before?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminConversationList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_conversation_api_v1_admin_conversations__conversation_id__get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminConversationOut"];
                 };
             };
             /** @description Validation Error */

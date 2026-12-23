@@ -7,8 +7,11 @@ from datetime import datetime
 from typing import Protocol
 
 from kbbot.domain.models import (
+    ChatStats,
     Chunk,
     Conversation,
+    ConversationFilter,
+    ConversationOverview,
     Document,
     Feedback,
     IngestionJob,
@@ -194,6 +197,10 @@ class FeedbackRepository(Protocol):
         """All feedback on a message."""
         ...
 
+    async def list_for_messages(self, tenant_id: str, message_ids: Sequence[str]) -> list[Feedback]:
+        """All feedback on these messages, oldest first."""
+        ...
+
     async def ratings_by(
         self, tenant_id: str, user_id: str | None, message_ids: Sequence[str]
     ) -> dict[str, Rating]:
@@ -208,6 +215,27 @@ class FeedbackRepository(Protocol):
         self, tenant_id: str, since: datetime, *, rating: Rating
     ) -> list[Feedback]:
         """The tenant's feedback with this rating given since then, oldest first."""
+        ...
+
+
+class InsightsRepository(Protocol):
+    """What admins read about all conversations of a tenant."""
+
+    async def search_conversations(
+        self,
+        tenant_id: str,
+        wanted: ConversationFilter,
+        *,
+        limit: int,
+        before: tuple[datetime, str] | None = None,
+    ) -> list[ConversationOverview]:
+        """Every user's conversations that fit, most recently used first. ``before`` continues
+        a list: the ``updated_at`` and id of its last conversation."""
+        ...
+
+    async def chat_stats(self, tenant_id: str, since: datetime) -> ChatStats:
+        """Questions asked, answers and votes given since then. Step times cover complete
+        answers only: neither refused nor broken off."""
         ...
 
 

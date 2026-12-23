@@ -122,7 +122,14 @@ class ConversationRow(TimestampMixin, Base):
 
 class MessageRow(TimestampMixin, Base):
     __tablename__ = "messages"
-    __table_args__ = (Index("ix_messages_tenant_conversation", "tenant_id", "conversation_id"),)
+    __table_args__ = (
+        # With the time: otherwise SQLite reads one conversation through the index below, that
+        # is, through all messages of the tenant.
+        Index(
+            "ix_messages_tenant_conversation_created", "tenant_id", "conversation_id", "created_at"
+        ),
+        Index("ix_messages_tenant_created", "tenant_id", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(36))

@@ -11,7 +11,6 @@ from kbbot.application.chat.answer_question import (
     DONT_KNOW,
     FAILED,
     PROMPT_ROWS,
-    STOPPED,
     AnswerQuestion,
 )
 from kbbot.application.chat.events import (
@@ -41,6 +40,7 @@ from kbbot.core.errors import (
     ValidationFailed,
 )
 from kbbot.domain.models import (
+    STOPPED,
     Conversation,
     KnowledgeKind,
     Language,
