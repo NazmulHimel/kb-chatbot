@@ -158,3 +158,52 @@ test("an admin describes a shop table", async ({ page, context }) => {
   await page.goto("/admin/schema/no%20such%20table");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("does not exist");
 });
+
+test("an admin sees how the chat is doing", async ({ page }) => {
+  // A question whose answer does not help: it belongs in the report.
+  await page.goto("/login?next=%2Fchat");
+  await logIn(page);
+  await page.getByLabel("Your question").fill("Do you sell purple umbrellas?");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Not helpful" }).click();
+  await expect(page.getByRole("button", { name: "Not helpful" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await page.goto("/admin/insights");
+  const report = page.getByRole("region", { name: "What the bot does not know yet" });
+  const topic = report.getByRole("listitem").filter({ hasText: "purple umbrellas" });
+  await expect(topic).toContainText("1 rated not helpful");
+
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/")) calls.push(new URL(request.url()).pathname);
+  });
+  await page.reload();
+  await expect(topic).toBeVisible();
+  expect(calls).toEqual(["/api/v1/admin/gap-report"]); // the numbers came with the page
+
+  const routes = page.getByRole("region", { name: "Where answers came from" });
+  await routes.getByText("Show as a table").click();
+  const documents = routes.getByRole("row", { name: /^Documents \d/ });
+  await expect(documents).toContainText("100%");
+  const count = await documents.getByRole("cell").first().innerText();
+
+  // The bar under the pointer, and the keyboard, show the same number.
+  await routes.locator(".recharts-bar-rectangle").first().hover();
+  await expect(routes.locator(".recharts-tooltip-wrapper")).toContainText(`${count}Answers`);
+
+  // The tooltip is beside its bar.
+  const steps = page.getByRole("region", { name: "Time per step" });
+  const bar = steps.locator(".recharts-bar-rectangle").last();
+  await bar.hover();
+  const tooltip = steps.locator(".recharts-tooltip-wrapper");
+  await expect(tooltip).toContainText("Whole answer");
+  const [at, of] = [(await tooltip.boundingBox())!, (await bar.boundingBox())!];
+  expect(Math.max(at.y - (of.y + of.height), of.y - (at.y + at.height))).toBeLessThan(40);
+
+  await page.getByLabel("Period").selectOption("Last 30 days");
+  await expect(topic).toBeVisible();
+  expect(calls).toContain("/api/v1/admin/stats");
+});

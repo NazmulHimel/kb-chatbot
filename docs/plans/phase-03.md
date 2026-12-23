@@ -23,7 +23,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
-| 12.5 | In `backend`, in PowerShell (still open after 12.4; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
+| 12.6 | In `backend`, in PowerShell (still open after 12.5; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
 
@@ -284,6 +284,14 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - **Tried for real** on a **copy** of the data with bge-m3 and Groq, in Edge: "How many golden parcels did we have in total?" got 0; after describing `orders.status` with 'A "golden parcel" is a returned order' the same question got 147, the number in the database. Saving took 2.4 s with the model loaded. A chat user gets 403. On a phone-sized screen in Bangla nothing sticks out.
   - **Tests:** 3 more backend tests (1557), 12 more frontend tests (404) and one more browser test (11). 43 behaviours were broken on purpose: 41 were caught at once, the other two after improving the tests.
 - **12.5 Insights:** gap report, votes, route mix, time per step (Recharts), and a table view for each chart.
+
+  ✅ *Done, with these additions:*
+  - **Page `/admin/insights`:** the last 24 hours, 7, 30 or 90 days; questions, share of "I don't know", share of helpful votes and tokens as numbers; bars for how answers ended, where they came from, and the time per step (average and 95%). Every chart has its numbers as a table below it, and can be read with the keyboard.
+  - **The gap report loads after the page.** It compares questions with the embedding model, so the first call is slow; the numbers do not wait for it. Ten topics are shown, up to 50 on request, and it says how many there are and how many questions were left out.
+  - **No backend change.** New packages: `recharts` 3.11.3 and `react-is`, which it needs. The two chart colours (`--chart-1`, `--chart-2`) were checked for colour blindness, light and dark.
+  - **Known limits:** the first question after a start of the server waits for the models (81 s here), which pulls up the averages while there are few answers. Questions are grouped by wording as much as by subject: made-up questions from one sentence pattern ended up in one topic.
+  - **Tried for real** on a **copy** of the data with bge-m3 and Groq, in Edge: five questions, two votes, all counted correctly. With 240 more made-up unanswered questions the report took 13 s (model loaded). A chat user gets 403. On a phone-sized screen in Bangla nothing sticks out.
+  - **Tests:** 14 more frontend tests (418) and one more browser test (12). 41 behaviours were broken on purpose: all are caught, five of them only after improving the tests.
 - **12.6 Conversations:** search and debug view. Widget keys are managed here too.
 
 Pages load their data on the server where possible; only interactive parts run in the browser.

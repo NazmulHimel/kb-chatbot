@@ -8,3 +8,6 @@ export const JOBS_LIMIT = 20;
 
 /** How many learned answers or examples are on one page of the review. */
 export const KNOWLEDGE_LIMIT = 20;
+
+/** The period the insights page starts with. */
+export const INSIGHTS_DAYS = 7;

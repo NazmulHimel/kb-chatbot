@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChartColumnIcon,
   DatabaseIcon,
   GraduationCapIcon,
   type LucideIcon,
@@ -25,6 +26,7 @@ const SECTIONS: { href: Route; name: keyof Dictionary["admin"]["sections"]; icon
   { href: "/admin/sources", name: "sources", icon: DatabaseIcon },
   { href: "/admin/knowledge", name: "knowledge", icon: GraduationCapIcon },
   { href: "/admin/schema", name: "schema", icon: TablePropertiesIcon },
+  { href: "/admin/insights", name: "insights", icon: ChartColumnIcon },
 ];
 
 /** Header and navigation around every admin page. */
