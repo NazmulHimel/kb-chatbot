@@ -23,7 +23,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
-| 12.2 | In `backend`, in PowerShell: `.\.venv\Scripts\python.exe -m alembic upgrade head` (the real data is at 0008, the code needs 0009 since 12.1). Then (still open; without it nobody can log in on the real data): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
+| 12.3 | In `backend`, in PowerShell (still open after 12.2; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
 
@@ -253,6 +253,17 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - **Seen there, not part of this step:** "How can I cancel my order?" got "I don't know" although the passage "Cancel order" was found first; the same question in Bangla was answered. Something for the evaluation (13.6). And the first question after a start waits for the embedding model (77 s), which dominates p95 on a day with few questions.
   - **Tests:** 50 more backend tests (1550 in all). 32 behaviours were broken on purpose: 29 were caught at once, the other three after adding tests for them.
 - **12.2 Frame and sources:** navigation, upload by drag and drop, add URL, job status that updates while a job runs, "Resync now", delete a source (the endpoint from the check before this phase).
+
+  ✅ *Done, with these additions:*
+  - **Frame:** `app/admin/layout.tsx` with navigation (one entry per finished page), language, logout and the way to the chat; the chat links back for admins. `/admin` opens the first page. Other users still read that this needs an admin login.
+  - **First data from the server:** the page calls the backend directly with the visitor's login (`lib/api/server.ts`) and arrives with its lists. If that fails, the browser asks again and shows what is wrong.
+  - **Live status:** while a job is waiting or running, the browser looks at the jobs every 3 s and the sources every 6 s (30 calls a minute; `.env` on this PC allows 60), and not at all afterwards. A job that ends refreshes the sources at once.
+  - **Uploads** go one after the other. After a 429 the page waits as long as the backend says, up to five times. A refused file or address shows the backend's own reason (English) after a text in the reader's language.
+  - **Delete** asks first; what is gone already counts as deleted. The documents of a source can be shown; those of a dataset can be deleted one by one (Prompt 12 asks for deleting documents), a file or web page is deleted as a source.
+  - **Times** are in the reader's time zone, so only the browser writes them.
+  - **A bug only the live run showed:** the page imported a number from a `"use client"` file. A server component gets a reference instead, so loading the jobs on the server failed with 422, unnoticed because the browser asked again. Shared constants are in `features/admin/limits.ts`; a browser test checks that a loaded page asks for nothing.
+  - **Tried for real** on a **copy** of the data with a test admin, bge-m3 and Groq, in Edge: a file with a Bangla name and a public web page were read (54 s, mostly loading the embedding model) and shown as ready without a reload, an `.exe` and a private address were refused, the resync found the page unchanged, the chat answered from the new file, and the page was deleted. On a phone-sized screen in Bangla nothing sticks out.
+  - **Tests:** 21 more frontend tests (369) and one more browser test (9). 38 behaviours were broken on purpose: 36 were caught at once, the other two after improving the tests.
 - **12.3 Knowledge review:** pending answers and SQL examples, approve, reject, edit. Sends `updated_at`; if the text changed meanwhile (409) it shows the new text instead of approving. `outdated` answers are marked, and a failing query shows the database's message.
 - **12.4 Schema:** tables and columns with editable descriptions.
 - **12.5 Insights:** gap report, votes, route mix, time per step (Recharts), and a table view for each chart.

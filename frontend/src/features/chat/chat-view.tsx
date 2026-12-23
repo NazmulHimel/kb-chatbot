@@ -1,6 +1,6 @@
 "use client";
 
-import { MenuIcon, SquarePenIcon } from "lucide-react";
+import { MenuIcon, SettingsIcon, SquarePenIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,9 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LanguageSwitch } from "@/components/language-switch";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useLoginRedirect } from "@/features/auth/use-login-redirect";
 import { UserMenu } from "@/features/auth/user-menu";
-import { onUnauthenticated } from "@/lib/api/identity";
-import { goToLogin } from "@/lib/auth/navigation";
 import { useTexts } from "@/lib/i18n/client";
 
 import { ChatPanel } from "./chat-panel";
@@ -25,22 +24,14 @@ const QUESTION_ID = "question";
  * first question. When the backend says the login is gone, the page goes to the login page,
  * which comes back here afterwards.
  */
-export function ChatView({ email }: { email: string }) {
+export function ChatView({ email, isAdmin = false }: { email: string; isAdmin?: boolean }) {
   const texts = useTexts();
   const chat = useChat();
   const target = conversationIdOf(usePathname());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => {
-    let left = false;
-    onUnauthenticated(() => {
-      if (left) return;
-      left = true;
-      goToLogin();
-    });
-    return () => onUnauthenticated(null);
-  }, []);
+  useLoginRedirect();
 
   // The address decides which conversation is shown: a link, Back or a reload.
   const { show } = chat;
@@ -95,6 +86,14 @@ export function ChatView({ email }: { email: string }) {
           <h1 className="truncate font-semibold">{texts.app.name}</h1>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <LanguageSwitch />
+            {isAdmin && (
+              <Button asChild variant="ghost" size="sm" title={texts.admin.title}>
+                <Link href="/admin">
+                  <SettingsIcon aria-hidden />
+                  <span className="max-lg:sr-only">{texts.admin.title}</span>
+                </Link>
+              </Button>
+            )}
             <UserMenu email={email} />
             <Button asChild variant="outline" size="sm">
               <Link href="/chat" scroll={false} onClick={newChat}>

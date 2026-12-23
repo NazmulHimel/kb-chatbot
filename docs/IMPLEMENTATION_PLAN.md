@@ -115,7 +115,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 ### Prompt 12 — Admin panel
 
 - [x] 12.1 Backend for the panel (conversations, statistics).
-- [ ] 12.2 Frame and sources.
+- [x] 12.2 Frame and sources.
 - [ ] 12.3 Knowledge review.
 - [ ] 12.4 Schema.
 - [ ] 12.5 Insights.
@@ -135,9 +135,9 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-12.2, the frame of the admin panel and the sources page, on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
+12.3, reviewing learned answers and SQL examples in the admin panel, on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
 
-**Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), but since 12.1 the code needs 0009 (indexes only): `.\.venv\Scripts\python.exe -m alembic upgrade head`. It also has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
+**Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), and to 0009 (indexes only) the same day, again with permission and a backup (`data/app.before-0009.db`). It has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 
 Before the server goes on the internet (14.1): a reverse proxy with TLS in front of Next.js that replaces `X-Forwarded-For` with the real address (otherwise a script can choose its address for the login and visitor-token limits) and sends HSTS; `KBBOT_APP__ENV=production`, which refuses to start without a token secret of 32+ characters and the Groq key; one backend process (rate limits and locks live in memory). `.env` on this PC sets `KBBOT_SECURITY__RATE_LIMIT=60/minute`, half the new default: fine for the chat, maybe tight for the admin panel; and `KBBOT_APP__CORS_ORIGINS=["http://localhost:3000"]`, which nothing needs (the browser only talks to Next.js) and can be removed.
 

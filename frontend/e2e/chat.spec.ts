@@ -50,6 +50,9 @@ test("logs in, comes back to the page it was asked for, and logs out", async ({ 
   // A chat user is not an admin.
   await page.goto("/admin");
   await expect(page.getByText("This page needs an admin login.")).toBeVisible();
+  await page.goto("/admin/sources");
+  await expect(page.getByText("This page needs an admin login.")).toBeVisible();
+  await expect(page.getByText("All sources")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL(/\/login$/);

@@ -30,3 +30,9 @@ export async function requireUser(path: string): Promise<SessionUser> {
   if (session.kind === "login") redirect(loginPath(path));
   return session.user;
 }
+
+/** As {@link requireUser}, but null for a user who is not an admin. */
+export async function requireAdmin(path: string): Promise<SessionUser | null> {
+  const user = await requireUser(path);
+  return user.role === "admin" ? user : null;
+}

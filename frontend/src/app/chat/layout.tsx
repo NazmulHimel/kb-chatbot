@@ -19,7 +19,9 @@ export default async function ChatLayout({ children }: LayoutProps<"/chat">) {
   const session = await currentSession();
   return (
     <>
-      {session.kind === "user" && <ChatView email={session.user.email} />}
+      {session.kind === "user" && (
+        <ChatView email={session.user.email} isAdmin={session.user.role === "admin"} />
+      )}
       {children}
     </>
   );
