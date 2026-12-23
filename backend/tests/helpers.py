@@ -16,11 +16,22 @@ from kbbot.core.config import (
     EmbeddingSettings,
     IngestionSettings,
     JobSettings,
+    SecuritySettings,
     Settings,
     VectorSettings,
 )
 from kbbot.core.container import Container
 from kbbot.domain.models import Principal, UserRole
+
+# Tests send many requests from one caller; rate-limit tests set their own small limits.
+NO_RATE_LIMITS = SecuritySettings(
+    rate_limit="100000/minute",
+    chat_rate_limit="100000/minute",
+    tenant_chat_rate_limit="100000/minute",
+    login_rate_limit="100000/minute",
+    widget_session_rate_limit="100000/minute",
+    widget_key_rate_limit="100000/minute",
+)
 
 
 def isolated_settings(folder: Path) -> Settings:
@@ -35,6 +46,7 @@ def isolated_settings(folder: Path) -> Settings:
         ingestion=IngestionSettings(upload_dir=folder / "uploads"),
         embedding=EmbeddingSettings(preload=False),  # never load (or download) real models
         jobs=JobSettings(scheduler_enabled=False),
+        security=NO_RATE_LIMITS,
         hf_home=folder / "hf-cache",
     )
 

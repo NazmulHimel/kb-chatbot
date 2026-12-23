@@ -9,11 +9,15 @@ the safety boundary between that text and the database:
 2. **Known tables only.** Every table must be in the schema catalog, unqualified (no
    ``main.orders``, no ``sqlite_master``), and not a table function (``pragma_table_info``).
    CTE names may not shadow a table, so a name is either a CTE or a real table.
-3. **Tenant isolation.** Every real table reference becomes
-   ``(SELECT * FROM orders WHERE tenant_id = :tenant_id) AS orders`` (keeping the alias).
-   This is correct for joins, outer joins, subqueries, CTEs and set operations, because the
-   filter sits on the table itself, not on the query around it. The tenant is a bound
-   parameter, never text in the SQL, and parameters in the model's SQL are refused.
+3. **Tenant isolation and no personal columns.** Every real table reference becomes
+   ``(SELECT "id", "status", ... FROM orders WHERE tenant_id = :tenant_id) AS orders``
+   (keeping the alias). This is correct for joins, outer joins, subqueries, CTEs and set
+   operations, because the filter sits on the table itself, not on the query around it. The
+   tenant is a bound parameter, never text in the SQL, and parameters in the model's SQL are
+   refused. The selection holds only the columns the caller allows (the schema catalog leaves
+   out e-mail, phone, address and the like), so for the query those columns do not exist,
+   whatever it writes: ``SELECT email`` fails with "no such column", and ``SELECT *`` lists
+   only the others.
 4. **Shop time.** SQLite's ``'now'`` and ``CURRENT_DATE``/``CURRENT_TIMESTAMP``/``CURRENT_TIME``
    are UTC, but the shop's timestamps are local. They become the bound ``:now`` (the shop's
    local time), and ``'localtime'``/``'utc'`` modifiers are dropped because ``:now`` is
@@ -28,7 +32,7 @@ here is not a breach on its own, but this layer is what keeps tenants apart.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from datetime import datetime, tzinfo
 from typing import Any
 
@@ -112,18 +116,19 @@ class SQLValidator:
         return self._timezone
 
     def validate(
-        self, sql: str, *, tenant_id: str, tables: Collection[str], now: datetime
+        self, sql: str, *, tenant_id: str, tables: Mapping[str, Collection[str]], now: datetime
     ) -> SQLQuery:
         """The rewritten, validated query with its parameters; :class:`UnsafeSQL` if refused.
 
-        ``tables`` are the catalogued tables the query may read; ``now`` must be aware.
+        ``tables`` maps the catalogued tables the query may read to the columns it may see;
+        ``now`` must be aware.
         """
         if now.tzinfo is None:
             raise ValueError("now must be timezone-aware")
         root = self._parse(sql)
         catalog = {t.lower(): t for t in tables}
         self._check_tree(root)
-        used = self._scope_tables(root, catalog)
+        used = self._scope_tables(root, catalog, tables)
         root = self._bind_now(root)
         self._cap_rows(root)
         local_now = now.astimezone(self._timezone).strftime("%Y-%m-%d %H:%M:%S")
@@ -164,7 +169,9 @@ class SQLValidator:
                 raise UnsafeSQL(f"The function {_function_name(node)}() is not allowed")
 
     @staticmethod
-    def _scope_tables(root: exp.Expr, catalog: dict[str, str]) -> set[str]:
+    def _scope_tables(
+        root: exp.Expr, catalog: dict[str, str], columns: Mapping[str, Collection[str]]
+    ) -> set[str]:
         ctes = {cte.alias_or_name.lower() for cte in root.find_all(exp.CTE)}
         if shadowing := sorted(ctes & set(catalog)):
             raise UnsafeSQL(f"CTE names must not repeat table names: {', '.join(shadowing)}")
@@ -183,7 +190,7 @@ class SQLValidator:
                 continue
             real = catalog[name]
             used.add(real)
-            table.replace(_tenant_scoped(real, alias=table.alias or table.name))
+            table.replace(_tenant_scoped(real, columns[real], alias=table.alias or table.name))
         if unknown:
             raise UnsafeSQL(f"Unknown table(s): {', '.join(sorted(unknown))}")
         return used
@@ -250,9 +257,11 @@ def _now() -> exp.Placeholder:
     return exp.Placeholder(this=NOW_PARAM)
 
 
-def _tenant_scoped(table: str, *, alias: str) -> exp.Subquery:
+def _tenant_scoped(table: str, columns: Collection[str], *, alias: str) -> exp.Subquery:
+    if not columns:
+        raise UnsafeSQL(f"The table {table} has no columns that may be read")
     inner: Any = (
-        exp.select("*")
+        exp.select(*(exp.column(exp.to_identifier(c, quoted=True)) for c in columns))
         .from_(exp.to_table(table))
         .where(exp.column(TENANT_COLUMN).eq(exp.Placeholder(this=TENANT_PARAM)))
     )

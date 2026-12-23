@@ -10,7 +10,15 @@ from kbbot.application.sql.validator import MAX_SQL_CHARS, SQLValidator
 from kbbot.core.errors import UnsafeSQL
 from kbbot.domain.models import SQLQuery
 
-TABLES = ("categories", "products", "customers", "orders", "order_items", "payments")
+# The columns each table shows to a query; customers.email is left out, as the catalog does.
+TABLES = {
+    "categories": ("id", "tenant_id", "name"),
+    "products": ("id", "tenant_id", "category_id", "name", "price"),
+    "customers": ("id", "tenant_id", "city"),
+    "orders": ("id", "tenant_id", "customer_id", "status", "total"),
+    "order_items": ("id", "tenant_id", "order_id", "product_id", "quantity"),
+    "payments": ("id", "tenant_id", "order_id", "method"),
+}
 NOW = datetime(2026, 11, 30, 20, 30, tzinfo=UTC)  # already 1 December in Dhaka (UTC+6)
 
 
@@ -24,7 +32,8 @@ def check(validator: SQLValidator, sql: str) -> SQLQuery:
 
 
 def scoped(table: str, alias: str | None = None) -> str:
-    return f"(SELECT * FROM {table} WHERE tenant_id = :tenant_id) AS {alias or table}"  # noqa: S608
+    columns = ", ".join(f'"{c}"' for c in TABLES[table])
+    return f"(SELECT {columns} FROM {table} WHERE tenant_id = :tenant_id) AS {alias or table}"  # noqa: S608
 
 
 # --------------------------------------------------------------------------- refused
@@ -125,12 +134,41 @@ def test_recursive_ctes_are_allowed(validator: SQLValidator) -> None:
 
 def test_table_names_ignore_case(validator: SQLValidator) -> None:
     query = check(validator, "SELECT Orders.total FROM ORDERS AS Orders")
-    assert "(SELECT * FROM orders WHERE tenant_id = :tenant_id) AS Orders" in query.sql
+    assert scoped("orders", "Orders") in query.sql
     assert query.tables == ("orders",)
 
 
 def test_queries_without_tables_are_allowed(validator: SQLValidator) -> None:
     assert check(validator, "SELECT 1 + 1").tables == ()
+
+
+def test_a_table_shows_only_the_columns_it_is_given(validator: SQLValidator) -> None:
+    query = check(validator, "SELECT * FROM customers")
+    assert scoped("customers") in query.sql
+    assert "email" not in query.sql
+    star = check(validator, "SELECT c.* FROM customers c JOIN orders o ON o.customer_id = c.id")
+    assert scoped("customers", "c") in star.sql
+    assert "email" not in star.sql
+
+
+def test_a_named_hidden_column_is_left_for_the_database_to_refuse(
+    validator: SQLValidator,
+) -> None:
+    # The selection has no email column, so SQLite answers "no such column".
+    query = check(validator, "SELECT email FROM customers WHERE email LIKE '%@x.com'")
+    assert scoped("customers") in query.sql
+    assert query.sql.startswith("SELECT email FROM (SELECT")
+
+
+def test_a_table_without_readable_columns_is_refused(validator: SQLValidator) -> None:
+    with pytest.raises(UnsafeSQL, match="secrets has no columns that may be read"):
+        validator.validate("SELECT 1 FROM secrets", tenant_id="t", tables={"secrets": ()}, now=NOW)
+
+
+def test_column_names_are_quoted_in_the_selection(validator: SQLValidator) -> None:
+    tables = {"orders": ("id", "tenant_id", 'odd"name')}
+    query = validator.validate("SELECT * FROM orders", tenant_id="t", tables=tables, now=NOW)
+    assert '"odd""name"' in query.sql
 
 
 # --------------------------------------------------------------------------- shop time
@@ -172,10 +210,10 @@ def test_only_date_function_arguments_are_rewritten(validator: SQLValidator) -> 
 
 def test_now_is_converted_to_the_configured_zone() -> None:
     validator = SQLValidator(row_limit=10, timezone=timezone(timedelta(hours=-5)))
-    query = validator.validate("SELECT 1", tenant_id="t", tables=(), now=NOW)
+    query = validator.validate("SELECT 1", tenant_id="t", tables={}, now=NOW)
     assert query.params["now"] == "2026-11-30 15:30:00"
     with pytest.raises(ValueError, match="timezone-aware"):
-        validator.validate("SELECT 1", tenant_id="t", tables=(), now=datetime(2026, 1, 1))
+        validator.validate("SELECT 1", tenant_id="t", tables={}, now=datetime(2026, 1, 1))
 
 
 # --------------------------------------------------------------------------- row cap

@@ -23,6 +23,7 @@ from kbbot.domain.ports.services import (
     JobQueuePort,
     ParserPort,
     PasswordHasherPort,
+    RateLimiterPort,
     ShopDatabasePort,
     WebFetcherPort,
 )
@@ -44,6 +45,7 @@ __all__ = [
     "LLMPort",
     "ParserPort",
     "PasswordHasherPort",
+    "RateLimiterPort",
     "RefreshTokenRepository",
     "RerankerPort",
     "SchemaAnnotationRepository",

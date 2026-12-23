@@ -57,6 +57,50 @@ test("logs in, comes back to the page it was asked for, and logs out", async ({ 
   await expect(page).toHaveURL(/\/login\?next=%2Fchat$/);
 });
 
+test("pages run under a policy that allows only their own scripts", async ({ page }) => {
+  // Collected by the browser itself, before any script of the page runs.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { cspViolations: seen });
+    document.addEventListener("securitypolicyviolation", (event) => {
+      seen.push(`${event.violatedDirective} ${event.blockedURI}`);
+    });
+  });
+  const violations = () =>
+    page.evaluate(() => (window as unknown as { cspViolations: string[] }).cspViolations);
+
+  const loginPage = await page.goto("/login");
+  const headers = loginPage?.headers() ?? {};
+  const policy = headers["content-security-policy"] ?? "";
+  const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
+  expect(nonce).toBeTruthy();
+  expect(policy).toContain("script-src 'self' 'nonce-");
+  expect(policy).not.toContain("unsafe-eval");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  // Next put the nonce on its scripts (the browser hides it from the attribute, not the property).
+  const nonces = await page
+    .locator("script")
+    .evaluateAll((scripts) => scripts.map((script) => (script as HTMLScriptElement).nonce));
+  expect(nonces.length).toBeGreaterThan(0);
+  expect(new Set(nonces)).toEqual(new Set([nonce]));
+
+  // The scripts work: logging in, asking and the streamed answer.
+  await page.getByLabel("E-mail").fill(EMAIL);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await ask(page, "Can I return a present?");
+  await expect(page.getByRole("main").getByText(ANSWER)).toBeVisible();
+  expect(await violations()).toEqual([]);
+
+  // Another page view, another nonce.
+  const again = await page.goto("/chat");
+  expect(again?.headers()["content-security-policy"]).not.toContain(`'nonce-${nonce}'`);
+  expect(await violations()).toEqual([]);
+});
+
 test("asks a question and gets an answer with its source", async ({ page }) => {
   await logIn(page);
   await ask(page, "How can I return an item?");
@@ -183,9 +227,10 @@ test("the widget is not shown on a site its key does not allow", async ({ page, 
 
   // The browser refuses to show the chat in the frame: the policy names only the key's site.
   const response = await widgetPage;
-  expect(response.headers()["content-security-policy"]).toBe(
-    "frame-ancestors http://localhost:3299",
-  );
+  const policy = response.headers()["content-security-policy"];
+  expect(policy).toContain("; frame-ancestors http://localhost:3299");
+  expect(policy?.match(/frame-ancestors/g)).toHaveLength(1);
+  expect(response.headers()["x-frame-options"]).toBeUndefined();
   const frame = page.frame({ url: /\/widget\?/ });
   await expect.poll(() => frame?.url() ?? null).toBeNull();
   await expect(
@@ -196,6 +241,6 @@ test("the widget is not shown on a site its key does not allow", async ({ page, 
 test("the widget page lets no site show it without a valid key", async ({ request }) => {
   for (const key of ["", "wk_unknown_unknown_key", "not-a-key"]) {
     const response = await request.get(`/widget?key=${key}`);
-    expect(response.headers()["content-security-policy"]).toBe("frame-ancestors 'none'");
+    expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   }
 });

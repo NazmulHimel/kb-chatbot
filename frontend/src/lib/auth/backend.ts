@@ -52,7 +52,8 @@ export type LoginResult = { ok: true; login: Login } | { ok: false; response: Re
 
 export interface AuthBackend {
   /** A refusal (wrong login, too many tries, ...) comes back as the backend's response. */
-  logIn(email: string, password: string): Promise<LoginResult>;
+  /** `clientAddress`: the visitor's X-Forwarded-For, for the per-address login limit. */
+  logIn(email: string, password: string, clientAddress?: string | null): Promise<LoginResult>;
   /** A new pair, or null if the backend refuses the token. The token is used up either way. */
   refresh(refreshToken: string): Promise<Login | null>;
   /** Ends the login the token belongs to. */
@@ -93,10 +94,10 @@ export function createAuthBackend({
     return response;
   }
 
-  const post = (path: string, body: unknown) =>
+  const post = (path: string, body: unknown, extra: Record<string, string> = {}) =>
     call(path, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
+      headers: { "content-type": "application/json", accept: "application/json", ...extra },
       body: JSON.stringify(body),
     });
 
@@ -114,8 +115,9 @@ export function createAuthBackend({
   }
 
   return {
-    async logIn(email, password) {
-      const response = await post("login", { email, password });
+    async logIn(email, password, clientAddress) {
+      const extra = clientAddress ? { "x-forwarded-for": clientAddress } : undefined;
+      const response = await post("login", { email, password }, extra);
       if (!response.ok) return { ok: false, response };
       return { ok: true, login: await readLogin(response) };
     },

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
-from kbbot.api.deps import ContainerDep, PrincipalDep, TenantDep, UserDep
+from kbbot.api.deps import ContainerDep, PrincipalDep, TenantDep, UserDep, limit_questions
 from kbbot.api.schemas.chat import (
     ChatEventOut,
     ChatRequest,
@@ -26,6 +26,7 @@ router = APIRouter(tags=["chat"])
     "/chat",
     status_code=status.HTTP_200_OK,
     response_class=EventStreamResponse,
+    dependencies=[Depends(limit_questions)],
     responses={
         200: {
             "model": ChatEventOut,
@@ -41,7 +42,8 @@ async def chat(
     """Answer a question as server-sent events: `meta`, then `sql` if shop data is used,
     `token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends
     the stream with `error`; an unknown conversation is a normal 404. Widget visitors get
-    answers from the documents only, unless their widget key allows shop data."""
+    answers from the documents only, unless their widget key allows shop data. 429 with
+    `Retry-After` for too many questions from one caller or one tenant."""
     events = container.answer_question.execute(
         principal.tenant_id,
         body.question,

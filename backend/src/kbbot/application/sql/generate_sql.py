@@ -36,7 +36,12 @@ from pydantic import BaseModel, Field
 
 from kbbot.application.sql.examples import CONTEXT, ORIGIN, ORIGIN_GRETEL, ORIGIN_TENANT, QUESTION
 from kbbot.application.sql.examples import SQL as SQL_KEY
-from kbbot.application.sql.schema_catalog import TENANT_COLUMN, SchemaCatalog, is_sensitive
+from kbbot.application.sql.schema_catalog import (
+    TENANT_COLUMN,
+    SchemaCatalog,
+    is_sensitive,
+    readable_columns,
+)
 from kbbot.application.sql.validator import SQLValidator
 from kbbot.core.errors import SQLExecutionFailed, SQLNotAnswerable, UnsafeSQL, ValidationFailed
 from kbbot.core.logging import log_step
@@ -181,7 +186,7 @@ class GenerateSQL:
                 raise SQLNotAnswerable(draft.reasoning.strip() or NOT_ANSWERABLE)
             try:
                 query = self._validator.validate(
-                    draft.sql, tenant_id=tenant_id, tables=list(schema), now=now
+                    draft.sql, tenant_id=tenant_id, tables=readable_columns(schema), now=now
                 )
                 with log_step("sql.execute", attempt=attempt):
                     result = await self._shop.execute_readonly(

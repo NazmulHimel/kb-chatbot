@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { describe } from "./auth/backend";
+import { NO_FRAMING } from "./frame-policy";
 
 /**
  * Which sites may show the widget in a frame: the sites of its widget key, sent to the browser
@@ -13,7 +14,7 @@ import { describe } from "./auth/backend";
  * or turned-off key, a backend that cannot be reached) gives `'none'`: no site may frame it.
  */
 
-export const NO_FRAMING = "frame-ancestors 'none'";
+export { NO_FRAMING };
 
 /** As the backend checks it; anything else is not asked about. */
 const PUBLIC_KEY = /^wk_[A-Za-z0-9_-]{16,64}$/;

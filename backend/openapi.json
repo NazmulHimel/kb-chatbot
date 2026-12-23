@@ -33,7 +33,7 @@
           "auth"
         ],
         "summary": "Log In",
-        "description": "A new login. 401 for a wrong e-mail or password (the same answer for both); 429 with\n`Retry-After` after several wrong passwords for one address.",
+        "description": "A new login. 401 for a wrong e-mail or password (the same answer for both); 429 with\n`Retry-After` after several wrong passwords for one address, or too many tries from one\nclient address.",
         "operationId": "log_in_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -222,7 +222,7 @@
           "widget"
         ],
         "summary": "Start Widget Session",
-        "description": "A short-lived visitor token for the widget on an allowed site. 404 for an unknown or\nturned-off key, 403 for a site the key does not allow.",
+        "description": "A short-lived visitor token for the widget on an allowed site. 404 for an unknown or\nturned-off key, 403 for a site the key does not allow, 429 for too many tokens from one\naddress or for one key.",
         "operationId": "start_widget_session_api_v1_widget_sessions_post",
         "requestBody": {
           "content": {
@@ -264,7 +264,7 @@
           "chat"
         ],
         "summary": "Chat",
-        "description": "Answer a question as server-sent events: `meta`, then `sql` if shop data is used,\n`token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends\nthe stream with `error`; an unknown conversation is a normal 404. Widget visitors get\nanswers from the documents only, unless their widget key allows shop data.",
+        "description": "Answer a question as server-sent events: `meta`, then `sql` if shop data is used,\n`token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends\nthe stream with `error`; an unknown conversation is a normal 404. Widget visitors get\nanswers from the documents only, unless their widget key allows shop data. 429 with\n`Retry-After` for too many questions from one caller or one tenant.",
         "operationId": "chat_api_v1_chat_post",
         "requestBody": {
           "content": {

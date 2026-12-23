@@ -1,9 +1,9 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
-from kbbot.core.config import DATA_DIR, Settings
+from kbbot.core.config import DATA_DIR, RateRule, SecuritySettings, Settings, production_problems
 
 
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,3 +123,84 @@ def test_auth_defaults_and_an_empty_secret(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("KBBOT_AUTH__ACCESS_TOKEN_MINUTES", "0")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_security_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.app.cors_origins == []  # closed until sites are named
+    assert settings.security.max_body_bytes == 1024 * 1024
+    assert settings.security.rate_rules == {
+        RateRule.API: "120/minute",
+        RateRule.CHAT: "20/minute",
+        RateRule.TENANT_CHAT: "200/minute",
+        RateRule.LOGIN: "10/minute",
+        RateRule.WIDGET_SESSION: "10/minute",
+        RateRule.WIDGET_KEY: "600/minute",
+    }
+    assert set(settings.security.rate_rules) == set(RateRule)
+
+
+def test_rate_limits_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    monkeypatch.setenv("KBBOT_SECURITY__CHAT_RATE_LIMIT", "5 per 30 seconds")
+    monkeypatch.setenv("KBBOT_SECURITY__MAX_BODY_KB", "64")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.security.rate_rules[RateRule.CHAT] == "5 per 30 seconds"
+    assert settings.security.max_body_bytes == 64 * 1024
+
+
+@pytest.mark.parametrize("limit", ["lots", "", "10/fortnight", "-1/minute"])
+def test_a_rate_limit_must_be_readable(limit: str) -> None:
+    with pytest.raises(ValidationError, match="login_rate_limit"):
+        SecuritySettings(login_rate_limit=limit)
+
+
+def test_the_body_limit_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        SecuritySettings(max_body_kb=0)
+
+
+def production(**changes: object) -> Settings:
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        app={"env": "production"},
+        auth={"secret_key": "r" * 32},
+        llm={"api_key": "gsk_test"},
+    )
+    return settings.model_copy(update=changes)
+
+
+def test_production_settings_that_are_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    assert production_problems(production()) == []
+    ollama = production(
+        llm=production().llm.model_copy(update={"provider": "ollama", "api_key": None})
+    )
+    assert production_problems(ollama) == []  # a local model needs no key
+
+
+def test_production_names_every_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    safe = production()
+    unsafe = production(
+        app=safe.app.model_copy(update={"debug": True, "cors_origins": ["https://a.test", "*"]}),
+        auth=safe.auth.model_copy(update={"secret_key": SecretStr("r" * 31)}),
+        llm=safe.llm.model_copy(update={"api_key": None}),
+    )
+    assert production_problems(unsafe) == [
+        "KBBOT_AUTH__SECRET_KEY needs at least 32 random characters",
+        "KBBOT_LLM__API_KEY is missing",
+        "KBBOT_APP__DEBUG must be off",
+        "KBBOT_APP__CORS_ORIGINS must name sites, not *",
+    ]
+    no_secret = production(auth=safe.auth.model_copy(update={"secret_key": None}))
+    assert production_problems(no_secret) == [
+        "KBBOT_AUTH__SECRET_KEY needs at least 32 random characters"
+    ]
+
+
+def test_outside_production_nothing_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    settings = Settings(_env_file=None, app={"debug": True, "cors_origins": ["*"]})  # type: ignore[call-arg]
+    assert production_problems(settings) == []

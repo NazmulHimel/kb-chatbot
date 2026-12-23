@@ -110,7 +110,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 - [x] 13.2 Tokens and roles in the backend.
 - [x] 13.3 Login in the frontend.
 - [x] 13.4 Widget keys.
-- [ ] 13.5 Hardening (rate limits, headers, production checks, personal columns in SQL).
+- [x] 13.5 Hardening (rate limits, headers, production checks, personal columns in SQL).
 
 ### Prompt 12 — Admin panel
 
@@ -135,11 +135,11 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-13.5, hardening, on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
+12.1, the backend for the admin panel (conversations and statistics), on the branch `feature/phase-03`. Widget keys are created with the API for now (`POST /api/v1/admin/widget-keys` as an admin); the page for them comes with 12.6.
 
 **Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), but it has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 
-Do not put the server on the internet before 13.5: there are no rate limits apart from failed logins, no security headers, and production does not yet refuse a missing token secret.
+Before the server goes on the internet (14.1): a reverse proxy with TLS in front of Next.js that replaces `X-Forwarded-For` with the real address (otherwise a script can choose its address for the login and visitor-token limits) and sends HSTS; `KBBOT_APP__ENV=production`, which refuses to start without a token secret of 32+ characters and the Groq key; one backend process (rate limits and locks live in memory). `.env` on this PC sets `KBBOT_SECURITY__RATE_LIMIT=60/minute`, half the new default: fine for the chat, maybe tight for the admin panel; and `KBBOT_APP__CORS_ORIGINS=["http://localhost:3000"]`, which nothing needs (the browser only talks to Next.js) and can be removed.
 
 **Fixed 2026-12-22: the FAQ can be loaded on Windows.** `datasets` converted the download to Arrow files under `data/hf-cache/datasets/...`, a path with the dataset's name twice: 263 characters, over the Windows limit of 260. Both loader scripts now read through `kbbot/infrastructure/hf_datasets.py`: the files are downloaded once into the hub cache and read from there as a stream, without Arrow files. Tried on a copy: 27 FAQ documents in 1.5 minutes, a second run skips all of them, and `load_sql_examples.py` works the same way. (The same day `data/app.db` was migrated to 0006 and the FAQ loaded, with the user's permission.)
 

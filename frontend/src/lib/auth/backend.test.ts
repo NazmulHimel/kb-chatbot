@@ -50,6 +50,16 @@ describe("createAuthBackend", () => {
     });
   });
 
+  it("sends the visitor's address with a login, when there is one", async () => {
+    const withAddress = backendAnswering(() => Response.json(LOGIN_OUT));
+    await withAddress.auth.logIn("a@b.test", "x", "203.0.113.7");
+    expect(sent(withAddress.fetch).headers.get("x-forwarded-for")).toBe("203.0.113.7");
+
+    const without = backendAnswering(() => Response.json(LOGIN_OUT));
+    await without.auth.logIn("a@b.test", "x", null);
+    expect(sent(without.fetch).headers.has("x-forwarded-for")).toBe(false);
+  });
+
   it("hands a refused login back as the backend's answer", async () => {
     const refusal = Response.json({ type: "urn:kbbot:problem:rate-limited" }, { status: 429 });
     const { auth } = backendAnswering(() => refusal);

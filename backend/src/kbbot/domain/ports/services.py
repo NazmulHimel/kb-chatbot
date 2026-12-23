@@ -138,6 +138,18 @@ class PasswordHasherPort(Protocol):
         ...
 
 
+class RateLimiterPort(Protocol):
+    """Counts requests per rule and key; refuses those over the rule's limit."""
+
+    def hit(self, rule: str, key: str) -> None:
+        """Count one request. ``RateLimited`` (with the seconds to wait) when over the limit.
+
+        ``rule`` names a configured limit, such as ``chat``; ``key`` says whose requests are
+        counted together, such as a user or a client address.
+        """
+        ...
+
+
 class AccessTokenPort(Protocol):
     """Short-lived signed tokens that name the caller."""
 

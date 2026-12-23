@@ -19,7 +19,7 @@ Today is {{ today }} and the time is {{ time }} ({{ timezone }}). Times in the d
 - Return facts, not judgements. If the question asks whether something is allowed (cancelling, returning), select the facts that matter, such as the status and the dates; the shop's policy is applied elsewhere.
 - Name computed columns with AS, for example AS total_revenue.
 {% if private_columns %}
-- Never return these personal-data columns: {{ private_columns | join(", ") }}. You may filter or count by them.
+- These personal-data columns cannot be read at all, not even to filter, join or count: {{ private_columns | join(", ") }}. A query that names them fails.
 {% endif %}
 - The question may be in Bangla or English. Values stored in the data (statuses, cities, categories) are in English.
 - If these tables cannot answer the question, return an empty "sql" and say why in "reasoning".

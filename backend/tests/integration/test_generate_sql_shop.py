@@ -13,11 +13,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from kbbot.application.sql.check import CheckSQL
 from kbbot.application.sql.examples import ImportSqlExamples
 from kbbot.application.sql.generate_sql import GenerateSQL
 from kbbot.application.sql.schema_catalog import IndexSchema, SchemaCatalog
 from kbbot.application.sql.validator import SQLValidator
-from kbbot.core.errors import UnsafeSQL
+from kbbot.core.errors import UnsafeSQL, ValidationFailed
 from kbbot.infrastructure.shop.examples import SHOP_EXAMPLES
 from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
@@ -129,3 +130,27 @@ async def test_refused_twice_then_the_error_is_raised(setup: Setup) -> None:
     with pytest.raises(UnsafeSQL, match="Unknown table"):
         await setup.generate(llm).execute("demo", "Show me the schema")
     assert len(llm.calls) == 3
+
+
+async def test_personal_columns_are_named_and_cannot_be_read(setup: Setup) -> None:
+    sneaky = "SELECT COUNT(*) AS delivered FROM customers WHERE email LIKE '%@gmail.com'"
+    llm = FakeLLM([answer(sneaky), answer(DELIVERED)])
+    result = await setup.generate(llm).execute("demo", "How many customers use gmail?")
+
+    assert "customers.email" in result.context.private_columns
+    assert "customers.email" in llm.calls[0][0].content
+    assert result.attempts == 2
+    assert "no such column: email" in llm.calls[1][-1].content
+    assert result.result.rows == ((setup.count("demo"),),)
+
+
+async def test_a_checked_query_cannot_read_personal_columns(setup: Setup) -> None:
+    check = CheckSQL(
+        validator=SQLValidator(row_limit=200, timezone=ZoneInfo("Asia/Dhaka")),
+        catalog=setup.catalog,
+        shop=setup.shop,
+        clock=FixedClock(NOW),
+    )
+    await check.execute("demo", "SELECT city, COUNT(*) FROM customers GROUP BY city")
+    with pytest.raises(ValidationFailed, match="no such column: phone"):
+        await check.execute("demo", "SELECT city FROM customers WHERE phone IS NOT NULL")

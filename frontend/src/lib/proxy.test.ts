@@ -114,6 +114,27 @@ describe("forward", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("passes on the visitor's address for the backend's per-address limits", async () => {
+    const { backend, response } = call(["widget", "sessions"], {
+      method: "POST",
+      body: "{}",
+      headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" },
+    });
+    await response;
+    expect(sent(backend).headers.get("x-forwarded-for")).toBe("203.0.113.7, 10.0.0.1");
+  });
+
+  it.each([["not an address"], ["1.2.3.4; evil"], ["9".repeat(600)]])(
+    "drops an X-Forwarded-For of %j",
+    async (value) => {
+      const { backend, response } = call(["conversations"], {
+        headers: { "x-forwarded-for": value },
+      });
+      await response;
+      expect(sent(backend).headers.has("x-forwarded-for")).toBe(false);
+    },
+  );
+
   it("sends the widget's visitor token instead, and leaves the login cookies alone", async () => {
     const { backend, refresh, response } = call(
       ["chat"],

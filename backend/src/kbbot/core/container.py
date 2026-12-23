@@ -71,6 +71,7 @@ from kbbot.domain.ports import (
     LLMPort,
     ParserPort,
     PasswordHasherPort,
+    RateLimiterPort,
     RefreshTokenRepository,
     RerankerPort,
     SchemaAnnotationRepository,
@@ -113,6 +114,7 @@ from kbbot.infrastructure.parsing.text_parser import TextParser
 from kbbot.infrastructure.rerank.bge_reranker import BgeReranker, NoOpReranker
 from kbbot.infrastructure.security.argon2_hasher import Argon2PasswordHasher
 from kbbot.infrastructure.security.jwt_tokens import JwtAccessTokens
+from kbbot.infrastructure.security.rate_limits import MemoryRateLimiter
 from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 from kbbot.infrastructure.storage.local_files import LocalFileStore
 from kbbot.infrastructure.vector.sqlite_vec_store import SqliteVecStore
@@ -144,6 +146,7 @@ class Container:
     refresh_tokens: RefreshTokenRepository
     access_tokens: AccessTokenPort
     widget_keys: WidgetKeyRepository
+    rate_limiter: RateLimiterPort
     login_state: LoginState
     llm: LLMPort
     embedder: EmbedderPort
@@ -654,6 +657,7 @@ async def build_container(settings: Settings) -> Container:
         refresh_tokens=SqlRefreshTokenRepository(sessions),
         access_tokens=build_access_tokens(settings),
         widget_keys=SqlWidgetKeyRepository(sessions),
+        rate_limiter=MemoryRateLimiter(settings.security.rate_rules),
         login_state=LoginState(
             LoginAttempts(
                 free_failures=settings.auth.free_login_failures,

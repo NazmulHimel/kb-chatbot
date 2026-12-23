@@ -69,6 +69,14 @@ def is_sensitive(table: str, column: str) -> bool:
     return table.lower() in _PEOPLE_TABLES and column.lower() in _PERSON_NAMES
 
 
+def readable_columns(schema: Mapping[str, TableSchema]) -> dict[str, tuple[str, ...]]:
+    """The columns model-written SQL may see, per table: all but the personal ones."""
+    return {
+        name: tuple(c.name for c in table.columns if not is_sensitive(name, c.name))
+        for name, table in schema.items()
+    }
+
+
 def schema_vector_id(tenant_id: str, table: str) -> str:
     return f"schema:{tenant_id}:{table}"
 

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from kbbot.api.deps import ContainerDep
+from kbbot.api.deps import ClientAddressDep, ContainerDep
 from kbbot.api.schemas.widget import WidgetKeyPublic, WidgetSessionIn, WidgetSessionOut
 from kbbot.application.widget.widget_keys import active_widget_key
+from kbbot.core.config import RateRule
 
 router = APIRouter(prefix="/widget", tags=["widget"])
 
@@ -20,9 +21,14 @@ async def get_widget_key(public_key: str, container: ContainerDep) -> WidgetKeyP
 
 
 @router.post("/sessions", response_model=WidgetSessionOut)
-async def start_widget_session(body: WidgetSessionIn, container: ContainerDep) -> WidgetSessionOut:
+async def start_widget_session(
+    body: WidgetSessionIn, container: ContainerDep, address: ClientAddressDep
+) -> WidgetSessionOut:
     """A short-lived visitor token for the widget on an allowed site. 404 for an unknown or
-    turned-off key, 403 for a site the key does not allow."""
+    turned-off key, 403 for a site the key does not allow, 429 for too many tokens from one
+    address or for one key."""
+    container.rate_limiter.hit(RateRule.WIDGET_SESSION, f"{body.key}:{address}")
+    container.rate_limiter.hit(RateRule.WIDGET_KEY, body.key)
     session = await container.start_widget_session.execute(
         body.key, origin=body.origin, visitor_id=body.visitor_id
     )

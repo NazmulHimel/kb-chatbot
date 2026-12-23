@@ -36,7 +36,8 @@ export interface paths {
         /**
          * Log In
          * @description A new login. 401 for a wrong e-mail or password (the same answer for both); 429 with
-         *     `Retry-After` after several wrong passwords for one address.
+         *     `Retry-After` after several wrong passwords for one address, or too many tries from one
+         *     client address.
          */
         post: operations["log_in_api_v1_auth_login_post"];
         delete?: never;
@@ -140,7 +141,8 @@ export interface paths {
         /**
          * Start Widget Session
          * @description A short-lived visitor token for the widget on an allowed site. 404 for an unknown or
-         *     turned-off key, 403 for a site the key does not allow.
+         *     turned-off key, 403 for a site the key does not allow, 429 for too many tokens from one
+         *     address or for one key.
          */
         post: operations["start_widget_session_api_v1_widget_sessions_post"];
         delete?: never;
@@ -163,7 +165,8 @@ export interface paths {
          * @description Answer a question as server-sent events: `meta`, then `sql` if shop data is used,
          *     `token` (many), `citations` if sources are cited, and `done`. A failure after `meta` ends
          *     the stream with `error`; an unknown conversation is a normal 404. Widget visitors get
-         *     answers from the documents only, unless their widget key allows shop data.
+         *     answers from the documents only, unless their widget key allows shop data. 429 with
+         *     `Retry-After` for too many questions from one caller or one tenant.
          */
         post: operations["chat_api_v1_chat_post"];
         delete?: never;

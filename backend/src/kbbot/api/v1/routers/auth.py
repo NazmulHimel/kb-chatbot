@@ -4,17 +4,22 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Response, status
 
-from kbbot.api.deps import ContainerDep, PrincipalDep
+from kbbot.api.deps import ClientAddressDep, ContainerDep, PrincipalDep
 from kbbot.api.schemas.auth import LoginOut, LoginRequest, RefreshRequest, UserOut
+from kbbot.core.config import RateRule
 from kbbot.core.errors import Unauthenticated
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=LoginOut)
-async def log_in(body: LoginRequest, container: ContainerDep) -> LoginOut:
+async def log_in(
+    body: LoginRequest, container: ContainerDep, address: ClientAddressDep
+) -> LoginOut:
     """A new login. 401 for a wrong e-mail or password (the same answer for both); 429 with
-    `Retry-After` after several wrong passwords for one address."""
+    `Retry-After` after several wrong passwords for one address, or too many tries from one
+    client address."""
+    container.rate_limiter.hit(RateRule.LOGIN, address)
     return LoginOut.of(await container.log_in.execute(body.email, body.password))
 
 

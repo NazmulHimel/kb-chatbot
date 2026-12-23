@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { forwardedFor } from "@/lib/client-address";
 import { backendUnavailable, crossSiteRefused, problem } from "@/lib/responses";
 
 import { type AuthBackend, BackendUnavailable, describe, type Login } from "./backend";
@@ -42,7 +43,8 @@ export async function logIn(request: Request, deps: AuthRouteDeps): Promise<Resp
 
   let result;
   try {
-    result = await deps.backend.logIn(parsed.data.email, parsed.data.password);
+    const { email, password } = parsed.data;
+    result = await deps.backend.logIn(email, password, forwardedFor(request.headers));
   } catch (error) {
     return unavailable(error);
   }

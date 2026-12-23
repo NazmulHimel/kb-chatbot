@@ -49,7 +49,14 @@ describe("logIn", () => {
       "kbbot_access=access-1; Path=/; Max-Age=870; HttpOnly; SameSite=Lax",
       "kbbot_refresh=refresh-1; Path=/; Max-Age=1209600; HttpOnly; SameSite=Lax",
     ]);
-    expect(d.backend.logIn).toHaveBeenCalledWith("ana@example.com", "pw");
+    expect(d.backend.logIn).toHaveBeenCalledWith("ana@example.com", "pw", null);
+  });
+
+  it("passes the visitor's address on for the per-address limit", async () => {
+    const d = deps();
+    const body = { email: "ana@example.com", password: "pw" };
+    await logIn(post("login", body, { "x-forwarded-for": "198.51.100.4" }), d);
+    expect(d.backend.logIn).toHaveBeenCalledWith("ana@example.com", "pw", "198.51.100.4");
   });
 
   it("passes the backend's refusal on, with Retry-After and without its other headers", async () => {

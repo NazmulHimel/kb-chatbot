@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kbbot.application.sql.schema_catalog import SchemaCatalog
+from kbbot.application.sql.schema_catalog import SchemaCatalog, readable_columns
 from kbbot.application.sql.validator import SQLValidator
 from kbbot.core.errors import SQLExecutionFailed, ValidationFailed
 from kbbot.domain.ports import ClockPort, ShopDatabasePort
@@ -34,7 +34,7 @@ class CheckSQL:
         """
         tables = await self._catalog.tables()
         query = self._validator.validate(
-            sql, tenant_id=tenant_id, tables=list(tables), now=self._clock.now()
+            sql, tenant_id=tenant_id, tables=readable_columns(tables), now=self._clock.now()
         )
         try:
             await self._shop.execute_readonly(

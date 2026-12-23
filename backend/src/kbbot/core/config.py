@@ -7,11 +7,13 @@ libraries use the same variable.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import limits
 from pydantic import AliasChoices, BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,7 +34,9 @@ class AppSettings(BaseModel):
     debug: bool = False
     log_level: str = "INFO"
     log_json: bool = True
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    # Sites whose pages may call the API from the browser directly. Empty: none, which is right
+    # as long as the browser only talks to the Next.js site, which calls the API from its server.
+    cors_origins: list[str] = Field(default_factory=list)
 
 
 class DatabaseSettings(BaseModel):
@@ -204,11 +208,67 @@ class AuthSettings(BaseModel):
         return None if isinstance(value, str) and not value.strip() else value
 
 
-class SecuritySettings(BaseModel):
-    """Request limits."""
+class RateRule(StrEnum):
+    """The rate limits, by what they count."""
 
-    rate_limit: str = "60/minute"
-    max_question_chars: int = Field(default=2000, gt=0)
+    API = "api"  # every call, per user or visitor
+    CHAT = "chat"  # questions, per user or visitor
+    TENANT_CHAT = "tenant_chat"  # questions, per tenant
+    LOGIN = "login"  # login attempts, per client address
+    WIDGET_SESSION = "widget_session"  # visitor tokens, per widget key and client address
+    WIDGET_KEY = "widget_key"  # visitor tokens, per widget key
+
+
+class SecuritySettings(BaseModel):
+    """Rate limits and request sizes.
+
+    A rate limit is "<count>/<period>", such as ``20/minute`` or ``1000/day``, counted over a
+    moving window. The counters live in this process's memory (design decision 6).
+    """
+
+    # Every API call of one user or widget visitor.
+    rate_limit: str = "120/minute"
+    # Questions of one user or visitor, and of one tenant together (the LLM quota is shared).
+    chat_rate_limit: str = "20/minute"
+    tenant_chat_rate_limit: str = "200/minute"
+    # Login attempts from one client address (wrong passwords for one e-mail wait as well).
+    login_rate_limit: str = "10/minute"
+    # Visitor tokens for one widget key from one client address, and for the key altogether.
+    widget_session_rate_limit: str = "10/minute"
+    widget_key_rate_limit: str = "600/minute"
+    # Request bodies; uploads may be ``ingestion.max_upload_mb`` instead.
+    max_body_kb: int = Field(default=1024, gt=0)
+
+    @field_validator(
+        "rate_limit",
+        "chat_rate_limit",
+        "tenant_chat_rate_limit",
+        "login_rate_limit",
+        "widget_session_rate_limit",
+        "widget_key_rate_limit",
+    )
+    @classmethod
+    def _is_a_limit(cls, value: str) -> str:
+        try:
+            limits.parse(value)
+        except ValueError as exc:
+            raise ValueError(f"{value!r} is not a rate limit such as 20/minute") from exc
+        return value
+
+    @property
+    def max_body_bytes(self) -> int:
+        return self.max_body_kb * 1024
+
+    @property
+    def rate_rules(self) -> dict[str, str]:
+        return {
+            RateRule.API: self.rate_limit,
+            RateRule.CHAT: self.chat_rate_limit,
+            RateRule.TENANT_CHAT: self.tenant_chat_rate_limit,
+            RateRule.LOGIN: self.login_rate_limit,
+            RateRule.WIDGET_SESSION: self.widget_session_rate_limit,
+            RateRule.WIDGET_KEY: self.widget_key_rate_limit,
+        }
 
 
 class Settings(BaseSettings):
@@ -239,6 +299,28 @@ class Settings(BaseSettings):
         default=DATA_DIR / "hf-cache",
         validation_alias=AliasChoices("HF_HOME", "KBBOT_HF_HOME"),
     )
+
+
+MIN_SECRET_CHARS = 32
+
+
+def production_problems(settings: Settings) -> list[str]:
+    """What keeps these settings from running in production; empty outside production."""
+    if settings.app.env != "production":
+        return []
+    problems = []
+    secret = settings.auth.secret_key
+    if secret is None or len(secret.get_secret_value()) < MIN_SECRET_CHARS:
+        problems.append(
+            f"KBBOT_AUTH__SECRET_KEY needs at least {MIN_SECRET_CHARS} random characters"
+        )
+    if settings.llm.provider == "groq" and settings.llm.api_key is None:
+        problems.append("KBBOT_LLM__API_KEY is missing")
+    if settings.app.debug:
+        problems.append("KBBOT_APP__DEBUG must be off")
+    if "*" in settings.app.cors_origins:
+        problems.append("KBBOT_APP__CORS_ORIGINS must name sites, not *")
+    return problems
 
 
 @lru_cache(maxsize=1)

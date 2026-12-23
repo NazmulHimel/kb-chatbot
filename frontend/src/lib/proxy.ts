@@ -2,6 +2,7 @@ import "server-only";
 
 import { WIDGET_TOKEN_HEADER } from "./api/identity";
 import { describe, type Login } from "./auth/backend";
+import { FORWARDED_FOR, forwardedFor } from "./client-address";
 import { isCrossSite } from "./auth/origin";
 import {
   endedSessionCookies,
@@ -100,6 +101,8 @@ export async function forward(
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  const address = forwardedFor(request.headers);
+  if (address) headers.set(FORWARDED_FOR, address);
   if (token) headers.set("authorization", `Bearer ${token}`);
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";

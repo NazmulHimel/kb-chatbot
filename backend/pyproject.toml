@@ -39,6 +39,8 @@ dependencies = [
   "argon2-cffi>=25.1",
   # Signed access tokens (HS256).
   "pyjwt>=2.10",
+  # Rate limits (moving windows in memory); the library under slowapi, used directly.
+  "limits>=5.0,<6",
 ]
 
 [project.optional-dependencies]

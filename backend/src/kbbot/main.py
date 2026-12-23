@@ -12,15 +12,25 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from kbbot import __version__
+from kbbot.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from kbbot.api.v1.router import api_router
 from kbbot.application.tenants.ensure_tenant import EnsureTenant
-from kbbot.core.config import Settings, get_settings
+from kbbot.core.config import Settings, get_settings, production_problems
 from kbbot.core.container import Container, build_container
 from kbbot.core.error_handlers import register_exception_handlers
 from kbbot.core.errors import DomainError
 from kbbot.core.logging import DEFAULT_TENANT_ID, RequestContextMiddleware, configure_logging
 
 log = structlog.get_logger("kbbot.app")
+
+UPLOAD_PATH = "/api/v1/sources/upload"
+# Room for the form's other fields and the multipart boundaries around the file.
+UPLOAD_OVERHEAD_BYTES = 1024 * 1024
+DOCS_PATHS = ("/docs", "/docs/oauth2-redirect", "/redoc")
+
+
+class ConfigurationError(RuntimeError):
+    """The settings may not be used: the app refuses to start."""
 
 
 async def seed_demo_tenant(container: Container) -> None:
@@ -57,6 +67,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the FastAPI app. Pass ``settings`` in tests; otherwise ``.env`` is used."""
     settings = settings or get_settings()
     configure_logging(settings.app.log_level, json=settings.app.log_json)
+    if problems := production_problems(settings):
+        raise ConfigurationError(
+            "Refusing to start in production:\n" + "\n".join(f"- {p}" for p in problems)
+        )
+    production = settings.app.env == "production"
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -84,16 +99,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
         debug=settings.app.debug,
         lifespan=lifespan,
+        # No API description in production: it would map every endpoint for an attacker.
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
     )
+    # The last one added runs first: request id, headers, body size, CORS, then the app.
+    if settings.app.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.app.cors_origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            expose_headers=["X-Request-ID"],
+        )
     app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.app.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=["X-Request-ID"],
+        BodySizeLimitMiddleware,
+        max_bytes=settings.security.max_body_bytes,
+        max_bytes_by_path={
+            UPLOAD_PATH: settings.ingestion.max_upload_bytes + UPLOAD_OVERHEAD_BYTES
+        },
     )
-    # Added last so it wraps CORS and sees every request first.
+    app.add_middleware(SecurityHeadersMiddleware, unrestricted_paths=DOCS_PATHS)
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
     app.include_router(api_router)
