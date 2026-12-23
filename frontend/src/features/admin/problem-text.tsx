@@ -5,12 +5,14 @@ import { useTexts } from "@/lib/i18n/client";
 
 /**
  * What went wrong, in the reader's language. For a refused input the backend's own reason
- * (English) follows: it names the limit or the file types.
+ * (English) follows: it names the limit, the file types
+ * or what is wrong with a query.
  */
 export function ProblemText({ error, refused }: { error: unknown; refused: string }) {
   const texts = useTexts().admin.errors;
   if (!(error instanceof ApiError)) return texts.offline;
   switch (error.status) {
+    case 400:
     case 413:
     case 422:
       return (

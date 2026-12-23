@@ -1,7 +1,4 @@
-"""Admin: check web pages and the shop schema now instead of waiting for the schedule.
-
-Not protected yet: admin roles arrive with authentication in Prompt 13.
-"""
+"""Admin: check web pages and the shop schema now instead of waiting for the schedule."""
 
 from __future__ import annotations
 

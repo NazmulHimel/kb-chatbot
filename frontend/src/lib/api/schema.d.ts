@@ -983,17 +983,6 @@ export interface components {
          * @enum {string}
          */
         AnswerOutcome: "answered" | "unknown" | "refused" | "stopped" | "failed";
-        /**
-         * ApproveRequest
-         * @description Optional: without it, whatever text the item has now is approved.
-         */
-        ApproveRequest: {
-            /**
-             * Updated At
-             * @description As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer
-             */
-            updated_at?: string | null;
-        };
         /** Body_upload_api_v1_sources_upload_post */
         Body_upload_api_v1_sources_upload_post: {
             /**
@@ -1601,6 +1590,17 @@ export interface components {
             refresh_token: string;
         };
         /**
+         * ReviewRequest
+         * @description Optional: without it, the decision is about whatever text the item has now.
+         */
+        ReviewRequest: {
+            /**
+             * Updated At
+             * @description As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer
+             */
+            updated_at?: string | null;
+        };
+        /**
          * ReviewStatus
          * @description Human-review state of learned knowledge.
          * @enum {string}
@@ -1626,6 +1626,11 @@ export interface components {
         };
         /** SQLExampleEdit */
         SQLExampleEdit: {
+            /**
+             * Updated At
+             * @description As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer
+             */
+            updated_at?: string | null;
             /** Question */
             question?: string | null;
             /** Sql */
@@ -1991,6 +1996,11 @@ export interface components {
         };
         /** VerifiedAnswerEdit */
         VerifiedAnswerEdit: {
+            /**
+             * Updated At
+             * @description As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer
+             */
+            updated_at?: string | null;
             /** Question */
             question?: string | null;
             /** Answer */
@@ -2932,7 +2942,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ApproveRequest"] | null;
+                "application/json": components["schemas"]["ReviewRequest"] | null;
             };
         };
         responses: {
@@ -2965,7 +2975,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3066,7 +3080,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ApproveRequest"] | null;
+                "application/json": components["schemas"]["ReviewRequest"] | null;
             };
         };
         responses: {
@@ -3099,7 +3113,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

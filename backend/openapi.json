@@ -1224,7 +1224,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/ApproveRequest"
+                    "$ref": "#/components/schemas/ReviewRequest"
                   },
                   {
                     "type": "null"
@@ -1283,6 +1283,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReviewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1473,7 +1490,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/ApproveRequest"
+                    "$ref": "#/components/schemas/ReviewRequest"
                   },
                   {
                     "type": "null"
@@ -1532,6 +1549,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReviewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2567,27 +2601,6 @@
         ],
         "title": "AnswerOutcome",
         "description": "How an answer ended."
-      },
-      "ApproveRequest": {
-        "properties": {
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At",
-            "description": "As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "ApproveRequest",
-        "description": "Optional: without it, whatever text the item has now is approved."
       },
       "Body_upload_api_v1_sources_upload_post": {
         "properties": {
@@ -3767,6 +3780,27 @@
         "title": "RefreshRequest",
         "description": "A refresh token from an earlier login or refresh."
       },
+      "ReviewRequest": {
+        "properties": {
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReviewRequest",
+        "description": "Optional: without it, the decision is about whatever text the item has now."
+      },
       "ReviewStatus": {
         "type": "string",
         "enum": [
@@ -3817,6 +3851,19 @@
       },
       "SQLExampleEdit": {
         "properties": {
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer"
+          },
           "question": {
             "anyOf": [
               {
@@ -4610,6 +4657,19 @@
       },
       "VerifiedAnswerEdit": {
         "properties": {
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "As read from the list: 409 if the text has changed since, because a new vote can bring in a newer answer"
+          },
           "question": {
             "anyOf": [
               {

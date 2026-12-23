@@ -6,7 +6,8 @@ Playwright starts it by itself (``frontend/playwright.config.ts``).
 Everything is real except the models: the embedder hashes words (no download), there is no
 reranker, and the language model is scripted. The router always picks the documents; the
 answer cites the first source. A question with :data:`SLOW` in it gets a long answer that
-arrives slowly, so that it can be stopped. The FAQ has two entries (returns, payment). The
+arrives slowly, so that it can be stopped. The FAQ has two entries (returns, payment). An
+answer and a query that does not run wait for review; the shop database is tiny. The
 browser tests log in as :data:`E2E_EMAIL`, a chat user of the ``demo`` shop, or
 :data:`E2E_ADMIN_EMAIL`, and embed the
 widget with :data:`E2E_WIDGET_KEY`, which allows only :data:`E2E_WIDGET_SITE`.
@@ -20,6 +21,7 @@ import shutil
 import tempfile
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
 
 import uvicorn
@@ -39,8 +41,17 @@ from kbbot.core.config import (
 )
 from kbbot.core.container import Container
 from kbbot.core.errors import LLMUnavailable
-from kbbot.domain.models import LLMMessage, Route, UsageCollector, UserRole, WidgetKey
+from kbbot.domain.models import (
+    LLMMessage,
+    Route,
+    SQLExample,
+    UsageCollector,
+    UserRole,
+    VerifiedAnswer,
+    WidgetKey,
+)
 from kbbot.domain.ports import StructuredT
+from kbbot.infrastructure.shop.seed import Volumes, seed_shop_database
 from kbbot.main import create_app
 from tests.fakes import FakeEmbedder, FakeLLM
 from tests.helpers import migrate
@@ -139,6 +150,16 @@ def e2e_app(settings: Settings) -> FastAPI:
             await container.create_user.execute(
                 "demo", E2E_ADMIN_EMAIL, E2E_PASSWORD, role=UserRole.ADMIN
             )
+            await container.knowledge.save_verified_answer(
+                VerifiedAnswer(
+                    tenant_id="demo", question="Do you wrap gifts?", answer="No.", approvals=1
+                )
+            )
+            await container.knowledge.save_sql_example(
+                SQLExample(
+                    tenant_id="demo", question="How many orders?", sql="SELECT nope FROM orders"
+                )
+            )
             now = container.clock.now()
             await container.widget_keys.add(
                 WidgetKey(
@@ -166,6 +187,9 @@ def main() -> None:
     folder.mkdir()
     settings = e2e_settings(folder)
     migrate(settings.db.app_db_url)
+    seed_shop_database(
+        settings.db.shop_db_path, tenants={"demo": Volumes(5, 5, 10)}, today=date(2026, 12, 20)
+    )
     uvicorn.run(e2e_app(settings), host="127.0.0.1", port=args.port, log_level="warning")
 
 

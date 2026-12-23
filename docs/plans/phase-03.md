@@ -23,7 +23,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
-| 12.3 | In `backend`, in PowerShell (still open after 12.2; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
+| 12.4 | In `backend`, in PowerShell (still open after 12.3; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
 
@@ -265,6 +265,15 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - **Tried for real** on a **copy** of the data with a test admin, bge-m3 and Groq, in Edge: a file with a Bangla name and a public web page were read (54 s, mostly loading the embedding model) and shown as ready without a reload, an `.exe` and a private address were refused, the resync found the page unchanged, the chat answered from the new file, and the page was deleted. On a phone-sized screen in Bangla nothing sticks out.
   - **Tests:** 21 more frontend tests (369) and one more browser test (9). 38 behaviours were broken on purpose: 36 were caught at once, the other two after improving the tests.
 - **12.3 Knowledge review:** pending answers and SQL examples, approve, reject, edit. Sends `updated_at`; if the text changed meanwhile (409) it shows the new text instead of approving. `outdated` answers are marked, and a failing query shows the database's message.
+
+  ✅ *Done, with these additions:*
+  - **Page `/admin/knowledge`:** one tab for answers and one for SQL examples, each with the number waiting; a filter by status, 20 items a page. The first page of both comes with the page from the server.
+  - **Reject and edit check the version too.** Only approve did so far, so an edit could overwrite a newer text, and a rejection could hit an answer nobody had read (later votes do not bring a rejected one back). `POST …/reject` and `PATCH` now take the same optional `updated_at`. In the API schema `ApproveRequest` is now called `ReviewRequest`.
+  - **An edit that meets a newer text** saves nothing and shows that text. The draft stays; a field the admin had not touched takes the new text, so that saving does not undo the other change. If the item was decided elsewhere meanwhile, the draft stays too, to be copied. One item is edited at a time.
+  - **Texts are shown as they are stored,** not as Markdown: that leaves out HTML and images, and nobody should approve a text without seeing all of it.
+  - **Approving and rejecting ask no question first:** both can be undone under another status. Only changed fields are sent, so a new question does not run the query again.
+  - **Tried for real** on a **copy** of the data with bge-m3 and Groq, in Edge: a liked answer and a liked query appeared for review; the answer was changed in a second window, and approving showed the new text; `SELECT nope …` and `DELETE …` were refused with the reason; after the approval a question in other words was answered from the reviewed answer. A chat user gets 403. On a phone-sized screen in Bangla nothing sticks out.
+  - **Tests:** 4 more backend tests (1554), 23 more frontend tests (392) and one more browser test (10). 52 behaviours were broken on purpose: 46 were caught at once, the other six after adding tests.
 - **12.4 Schema:** tables and columns with editable descriptions.
 - **12.5 Insights:** gap report, votes, route mix, time per step (Recharts), and a table view for each chart.
 - **12.6 Conversations:** search and debug view. Widget keys are managed here too.

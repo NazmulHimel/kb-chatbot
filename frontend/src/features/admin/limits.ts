@@ -5,3 +5,6 @@
 
 /** How many recent jobs the sources page shows. */
 export const JOBS_LIMIT = 20;
+
+/** How many learned answers or examples are on one page of the review. */
+export const KNOWLEDGE_LIMIT = 20;

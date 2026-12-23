@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import cast
 
 import pytest
@@ -149,17 +149,26 @@ async def test_nothing_changes_when_the_model_is_missing(
     assert world.indexed == indexed
 
 
-async def test_only_the_version_that_was_read_is_approved(world: World) -> None:
+@pytest.mark.parametrize("action", ["approve", "reject", "edit"])
+async def test_only_the_version_that_was_read_is_changed(world: World, action: str) -> None:
     item_id = await world.add(ANSWER)
     seen = await world.library.get(TENANT, ANSWER, item_id)
     assert isinstance(seen, VerifiedAnswer)
     newer = replace(seen, answer="14 days", updated_at=seen.updated_at + timedelta(seconds=1))
     await world.library.save(newer)
+
+    async def change(version: datetime) -> LearnedItem:
+        if action == "approve":
+            return await world.review.approve(TENANT, ANSWER, item_id, seen=version)
+        if action == "reject":
+            return await world.review.reject(TENANT, ANSWER, item_id, seen=version)
+        return await world.review.edit(TENANT, ANSWER, item_id, text="8 days", seen=version)
+
     with pytest.raises(Conflict):
-        await world.review.approve(TENANT, ANSWER, item_id, seen=seen.updated_at)
+        await change(seen.updated_at)
     assert (await world.library.get(TENANT, ANSWER, item_id), world.indexed) == (newer, {})
-    approved = await world.review.approve(TENANT, ANSWER, item_id, seen=newer.updated_at)
-    assert approved.status is APPROVED
+    status = {"approve": APPROVED, "reject": REJECTED, "edit": PENDING}[action]
+    assert (await change(newer.updated_at)).status is status
 
 
 async def test_items_of_other_tenants_and_kinds_are_not_found(world: World) -> None:

@@ -7,13 +7,14 @@ import { toast } from "sonner";
 
 import { LocalTime } from "@/components/local-time";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { useTexts } from "@/lib/i18n/client";
 
 import { AddWebPage, UploadFiles } from "./add-sources";
+import { Badge } from "./badge";
 import { DeleteButton } from "./delete-button";
+import { Loaded } from "./loaded";
 import { ProblemText } from "./problem-text";
 import { DOCUMENTS, type Job, type Source, useRefresh, useSources } from "./use-sources";
 
@@ -87,47 +88,6 @@ export function SourcesView({
   );
 }
 
-/** A list with its loading, failed and empty states. A failed refresh keeps what is shown. */
-function Loaded<T>({
-  query,
-  empty,
-  children,
-}: {
-  query: {
-    data: { items: T[] } | undefined;
-    isError: boolean;
-    error: unknown;
-    refetch: () => unknown;
-  };
-  empty: string;
-  children: (items: T[]) => React.ReactNode;
-}) {
-  const texts = useTexts();
-  if (query.data) {
-    if (query.data.items.length > 0) return children(query.data.items);
-    return <p className="text-sm text-muted-foreground">{empty}</p>;
-  }
-  if (query.isError) {
-    return (
-      <div role="alert" className="space-y-2 text-sm">
-        <p className="text-destructive">
-          <ProblemText error={query.error} refused={texts.admin.errors.generic} />
-        </p>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-          {texts.common.tryAgain}
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div role="status" className="space-y-2">
-      <span className="sr-only">{texts.admin.loading}</span>
-      <Skeleton className="h-12 w-full" />
-      <Skeleton className="h-12 w-full" />
-    </div>
-  );
-}
-
 function ResyncButton() {
   const texts = useTexts().admin.sources;
   const refresh = useRefresh();
@@ -151,20 +111,6 @@ function ResyncButton() {
       <RefreshCwIcon aria-hidden />
       {texts.resync}
     </Button>
-  );
-}
-
-const TONES = {
-  good: "bg-emerald-100 text-emerald-900",
-  bad: "bg-destructive/10 text-destructive",
-  busy: "bg-amber-100 text-amber-900",
-};
-
-function Badge({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
-  return (
-    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>
-      {children}
-    </span>
   );
 }
 

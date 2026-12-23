@@ -1,7 +1,4 @@
-"""Admin: describe the shop tables for Text-to-SQL and (re-)index the table cards.
-
-Not protected yet: admin roles arrive with authentication in Prompt 13.
-"""
+"""Admin: describe the shop tables for Text-to-SQL and (re-)index the table cards."""
 
 from __future__ import annotations
 

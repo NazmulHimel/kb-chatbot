@@ -142,6 +142,31 @@ def test_bad_requests(api: TestClient, base: str) -> None:
     assert api.get(base).json()["items"][0]["status"] == "pending"
 
 
+@pytest.mark.parametrize("base", [ANSWERS, EXAMPLES])
+def test_changes_are_refused_for_a_text_that_is_not_the_newest(api: TestClient, base: str) -> None:
+    item_id = add_answer(api) if base == ANSWERS else add_example(api)
+    read = api.get(base).json()["items"][0]["updated_at"]
+    now = api.patch(f"{base}/{item_id}", json={"question": "Newer?", "updated_at": read}).json()
+    assert now["question"] == "Newer?"
+
+    for response in (
+        api.post(f"{base}/{item_id}/approve", json={"updated_at": read}),
+        api.post(f"{base}/{item_id}/reject", json={"updated_at": read}),
+        api.patch(f"{base}/{item_id}", json={"question": "Mine?", "updated_at": read}),
+    ):
+        assert response.status_code == 409
+        assert response.json()["type"].endswith(":conflict")
+    assert api.get(base).json()["items"] == [now]
+    # A version alone is no edit.
+    only_version = api.patch(f"{base}/{item_id}", json={"updated_at": now["updated_at"]})
+    assert only_version.status_code == 422
+
+    approved = api.post(f"{base}/{item_id}/approve", json={"updated_at": now["updated_at"]})
+    assert approved.json()["status"] == "approved"
+    again = {"updated_at": approved.json()["updated_at"]}
+    assert api.post(f"{base}/{item_id}/reject", json=again).json()["status"] == "rejected"
+
+
 def test_edited_survives_the_database(api: TestClient) -> None:
     item_id = add_answer(api)
     knowledge = container_of(api).knowledge

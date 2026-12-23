@@ -1,15 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 // The admin that backend/tests/e2e_server.py creates in its fresh databases.
 const EMAIL = "e2e-admin@example.com";
 const PASSWORD = "e2e only, not a secret";
 
-test("an admin adds a file, sees it being read, and deletes it", async ({ page }) => {
-  await page.goto("/admin/sources");
-  await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fsources$/);
+async function logIn(page: Page) {
   await page.getByLabel("E-mail").fill(EMAIL);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Log in" }).click();
+}
+
+test("an admin adds a file, sees it being read, and deletes it", async ({ page }) => {
+  await page.goto("/admin/sources");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Fsources$/);
+  await logIn(page);
   await expect(page).toHaveURL(/\/admin\/sources$/);
 
   const sources = page.locator("section").filter({ has: page.getByText("All sources") });
@@ -57,4 +61,48 @@ test("an admin adds a file, sees it being read, and deletes it", async ({ page }
   await expect(page).toHaveURL(/\/chat$/);
   await page.getByRole("link", { name: "Admin panel" }).click();
   await expect(page).toHaveURL(/\/admin\/sources$/);
+});
+
+test("an admin reviews what the bot has learned", async ({ page, context }) => {
+  await page.goto("/admin/knowledge");
+  await logIn(page);
+  await expect(page).toHaveURL(/\/admin\/knowledge$/);
+  await expect(page.getByRole("tab", { name: "Answers 1 waiting for review" })).toBeVisible();
+
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/")) calls.push(request.url());
+  });
+  await page.reload();
+  const list = page.getByRole("tabpanel").getByRole("listitem");
+  await expect(list).toContainText("Do you wrap gifts?");
+  await expect(list.locator("time")).not.toBeEmpty(); // the browser has taken over
+  expect(calls).toEqual([]);
+
+  // Someone else changes the answer that is on the screen: approving shows the new text.
+  const other = await context.newPage();
+  await other.goto("/admin/knowledge");
+  await other.getByRole("button", { name: "Edit" }).click();
+  await other.getByLabel("Answer", { exact: true }).fill("Yes, for free.");
+  await other.getByRole("button", { name: "Save" }).click();
+  await expect(other.getByText("Saved.")).toBeVisible();
+  await other.close();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(list.getByRole("alert")).toContainText("The text has changed in the meantime.");
+  await expect(list).toContainText("Yes, for free.");
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("Nothing is waiting for review.")).toBeVisible();
+  await page.getByLabel("Show").selectOption("Approved");
+  await expect(list).toContainText("Yes, for free.");
+
+  // A query is tried on the shop database before it is used.
+  await page.getByRole("tab", { name: "SQL examples 1 waiting for review" }).click();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(list.getByRole("alert")).toContainText("no such column: nope");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("SQL query").fill("SELECT COUNT(*) AS orders FROM orders");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: "Edit" })).toBeFocused();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByText("Nothing is waiting for review.")).toBeVisible();
 });

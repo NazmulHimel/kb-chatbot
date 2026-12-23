@@ -58,8 +58,8 @@ class SQLExampleList(BaseModel):
     total: int = Field(description="With this status, on all pages")
 
 
-class ApproveRequest(BaseModel):
-    """Optional: without it, whatever text the item has now is approved."""
+class ReviewRequest(BaseModel):
+    """Optional: without it, the decision is about whatever text the item has now."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -70,16 +70,14 @@ class ApproveRequest(BaseModel):
     )
 
 
-class _EditRequest(BaseModel):
+class _EditRequest(ReviewRequest):
     """Only the given fields change."""
-
-    model_config = ConfigDict(extra="forbid")
 
     question: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
     def _something_to_change(self) -> Self:
-        if not self.model_dump(exclude_none=True):
+        if not self.model_dump(exclude_none=True, exclude={"updated_at"}):
             raise ValueError("give at least one field to change")
         return self
 
