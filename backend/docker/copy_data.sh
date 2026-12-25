@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replace the volume's data with that of the PC, mounted at /pc (README.md, "Docker").
+# Replace the volume's data with that of the PC, mounted at /pc (README.md, "Start with Docker").
 # Only while no backend runs: a copy of a database in use can be broken.
 set -eu
 

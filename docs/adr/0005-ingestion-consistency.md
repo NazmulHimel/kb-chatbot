@@ -3,9 +3,6 @@
 - Status: accepted
 - Date: 2026-12-19 (updated 2026-12-21: chunk ids, learned answers and sources, Prompt 10.4)
 
-ADRs 0003 (LLM provider abstraction) and 0004 (self-learning with human approval) are reserved
-for Prompt 14.
-
 ## Context
 
 Ingesting a document writes to two SQLite files: `app.db` (the `documents` row with its

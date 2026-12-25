@@ -27,7 +27,8 @@ load grows (pgvector, other LLM providers, hosted embeddings).
   version simple to install.
 - Its limits (single writer, no horizontal scale, brute-force KNN) matter only at SaaS scale.
   Because the vector store sits behind `VectorStorePort`, moving to PostgreSQL + pgvector means
-  writing one `PgVectorStore` adapter and changing one setting; use cases do not change.
+  writing one `PgVectorStore` adapter and choosing it in
+  `core/container.py`; use cases do not change.
 
 ## Consequences
 

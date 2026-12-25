@@ -369,6 +369,14 @@ Pages load their data on the server where possible; only interactive parts run i
   - **Tried on Linux in containers** from a clean clone, with the same commands: everything passed, except the one fault below. The workflow file passes `actionlint`. It has **not run on GitHub yet**, because that needs the user's push.
   - **Found: an undeclared package.** `tests/integration/test_hardening.py` imports `httpx2`, which was only there through another package. Without it none of the integration tests started. It is now in the `dev` extra. No Windows assumption turned up in the code or the tests.
 - **14.3 Documentation:** README with a Mermaid diagram, Windows steps, table of all settings (a test checks that it is complete), and how to load data, run the evaluation, switch to Ollama or pgvector. ADR 0003 (LLM providers), 0004 (learning with human approval), 0006 (login and the forwarding route).
+
+  ✅ *Done, with these changes and additions:*
+  - **README rewritten:** what it does, diagram, start on Windows and with Docker, loading data, widget, evaluation, development, all settings, decisions. The old text was out of date: its upload commands worked only before logins existed (13.2).
+  - **`tests/unit/test_documentation.py`:** the settings table and `.env.example` name every setting with the default from the code; links and headings, scripts and ADRs named in the README exist. It found that `KBBOT_APP__NAME` was missing in `.env.example`.
+  - **pgvector is not built,** so there is no switch: the README says so and lists the steps. ADR 0001 said that one setting would do; corrected.
+  - **Ollama:** described from the code, **not tried with a real model**.
+  - **Reverse proxy:** it must also set `X-Forwarded-Proto: https`, or the login cookies are not `Secure`. Tried with the Docker image.
+  - **Tried:** the diagram rendered with Mermaid; in a fresh clone the migration, both demo data scripts and the SQL examples (without the gretel patterns). Not tried from there: installing the packages, the login and the site; that is 14.4.
 - **14.4 Final check:** clone into an empty folder, follow the README word for word, ask one document question and one shop question, in English and in Bangla.
 
 ## Risks

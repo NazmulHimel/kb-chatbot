@@ -1,5 +1,5 @@
 # The whole app: docker compose up --build --wait   then http://localhost:3000
-# Settings and the API key come from .env (see .env.example). How to: README.md, "Docker".
+# Settings and the API key come from .env (see .env.example). How to: README.md, "Start with Docker".
 
 name: kb-chatbot
 
