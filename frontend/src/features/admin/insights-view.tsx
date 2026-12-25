@@ -10,6 +10,7 @@ import type { components } from "@/lib/api/schema";
 import { useTexts } from "@/lib/i18n/client";
 
 import { BarChartCard } from "./bar-chart-card";
+import { OUTCOMES, PERIODS } from "./conversation-filter";
 import { INSIGHTS_DAYS } from "./limits";
 import { Loaded } from "./loaded";
 import { useFormat } from "./use-format";
@@ -17,9 +18,7 @@ import { useFormat } from "./use-format";
 type Schemas = components["schemas"];
 type Stats = Schemas["StatsOut"];
 
-const PERIODS = [1, 7, 30, 90] as const;
 type Period = (typeof PERIODS)[number];
-const OUTCOMES = ["answered", "unknown", "refused", "stopped", "failed"] as const;
 
 const TOPICS_LIMIT = 50;
 const TOPICS_SHOWN = 10;

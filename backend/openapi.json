@@ -2116,7 +2116,7 @@
           "admin: widget"
         ],
         "summary": "Update Widget Key",
-        "description": "Change a key; `active: false` turns it off. Visitor tokens it gave out stay valid until\nthey expire. 404 for a key of another tenant.",
+        "description": "Change a key; `active: false` turns it off. Visitor tokens it gave out stay valid until\nthey expire. 404 for a key of another tenant, 409 if it is not the version in\n`updated_at`.",
         "operationId": "update_widget_key_api_v1_admin_widget_keys__key_id__patch",
         "security": [
           {
@@ -4994,6 +4994,19 @@
               }
             ],
             "title": "Active"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "The `updated_at` you have read; 409 if the key has changed since"
           }
         },
         "additionalProperties": false,

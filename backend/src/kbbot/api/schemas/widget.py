@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from kbbot.application.widget.widget_keys import WidgetSession
 from kbbot.domain.models import WidgetKey
@@ -32,6 +32,10 @@ class WidgetKeyPatch(BaseModel):
     allowed_origins: Origins | None = Field(default=None, min_length=1, max_length=MAX_ORIGINS)
     allow_shop_data: bool | None = None
     active: bool | None = None
+    updated_at: AwareDatetime | None = Field(
+        default=None,
+        description="The `updated_at` you have read; 409 if the key has changed since",
+    )
 
 
 class WidgetKeyOut(BaseModel):

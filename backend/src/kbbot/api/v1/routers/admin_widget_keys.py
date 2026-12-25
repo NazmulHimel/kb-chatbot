@@ -38,7 +38,8 @@ async def update_widget_key(
     key_id: str, body: WidgetKeyPatch, container: ContainerDep, tenant_id: TenantDep
 ) -> WidgetKeyOut:
     """Change a key; `active: false` turns it off. Visitor tokens it gave out stay valid until
-    they expire. 404 for a key of another tenant."""
+    they expire. 404 for a key of another tenant, 409 if it is not the version in
+    `updated_at`."""
     key = await container.update_widget_key.execute(
         tenant_id,
         key_id,
@@ -46,5 +47,6 @@ async def update_widget_key(
         allowed_origins=body.allowed_origins,
         allow_shop_data=body.allow_shop_data,
         active=body.active,
+        seen=body.updated_at,
     )
     return WidgetKeyOut.of(key)

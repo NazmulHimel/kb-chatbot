@@ -806,7 +806,8 @@ export interface paths {
         /**
          * Update Widget Key
          * @description Change a key; `active: false` turns it off. Visitor tokens it gave out stay valid until
-         *     they expire. 404 for a key of another tenant.
+         *     they expire. 404 for a key of another tenant, 409 if it is not the version in
+         *     `updated_at`.
          */
         patch: operations["update_widget_key_api_v1_admin_widget_keys__key_id__patch"];
         trace?: never;
@@ -2142,6 +2143,11 @@ export interface components {
             allow_shop_data?: boolean | null;
             /** Active */
             active?: boolean | null;
+            /**
+             * Updated At
+             * @description The `updated_at` you have read; 409 if the key has changed since
+             */
+            updated_at?: string | null;
         };
         /**
          * WidgetKeyPublic

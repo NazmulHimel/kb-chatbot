@@ -9,5 +9,11 @@ export const JOBS_LIMIT = 20;
 /** How many learned answers or examples are on one page of the review. */
 export const KNOWLEDGE_LIMIT = 20;
 
+/** How many conversations are loaded at a time. */
+export const CONVERSATIONS_LIMIT = 30;
+
+/** How many of the last messages of a conversation are shown. */
+export const MESSAGES_LIMIT = 100;
+
 /** The period the insights page starts with. */
 export const INSIGHTS_DAYS = 7;

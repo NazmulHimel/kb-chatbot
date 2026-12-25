@@ -23,7 +23,7 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
 | 11.3 | In `backend`: `.\.venv\Scripts\python.exe -m alembic upgrade head` (`app.db` is at revision 0003, the code needs 0006), then `.\.venv\Scripts\python.exe scripts\load_hf_datasets.py --limit 2000`. Without it the chat has no FAQ documents. |
 | 11.2 | Install Node 24 with nvm, which already manages Node on this PC: `nvm install 24`, then `nvm use 24`. `node --version` must show v24. `nvm use 20.18.0` goes back. |
 | 13.1 | Choose an e-mail and password for the first admin (typed into a script, never stored in a file). |
-| 12.6 | In `backend`, in PowerShell (still open after 12.5; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
+| 12.6 | In `backend`, in PowerShell (still open after 12.6; without it nobody can log in on the real data, which is migrated to 0009): `.\.venv\Scripts\python.exe scripts\create_admin.py --email <your e-mail>` and type the password twice at the hidden prompt. |
 | 14.1 | Start Docker Desktop (installed, not running). |
 | 14.2 | Push the branch to GitHub. Claude never pushes. |
 
@@ -293,6 +293,18 @@ Carried over from Phase 2: one commit per sub-step, tests green each time, plans
   - **Tried for real** on a **copy** of the data with bge-m3 and Groq, in Edge: five questions, two votes, all counted correctly. With 240 more made-up unanswered questions the report took 13 s (model loaded). A chat user gets 403. On a phone-sized screen in Bangla nothing sticks out.
   - **Tests:** 14 more frontend tests (418) and one more browser test (12). 41 behaviours were broken on purpose: all are caught, five of them only after improving the tests.
 - **12.6 Conversations:** search and debug view. Widget keys are managed here too.
+
+  ✅ *Done, with these changes and additions:*
+  - **Conversations** (`/admin/conversations`): search by text, source, result, rating and period, 30 at a time with "Show older". The search is in the address (`?q=refund&route=sql`), so a reload, a link and the way back from a conversation show the same list, and the server sends it with the page. Text is searched on Enter or "Search"; the other choices apply at once.
+  - **Debug view** (`/admin/conversations/[id]`): the last 100 messages; for each answer the result, source and reason, the rewritten question if it differs, errors, times, tokens, model, votes with comments, SQL, and every passage the model was given. Texts are shown as stored, not as Markdown, which would leave out HTML and images. A passage that has changed or is gone says so; a cited one still shows its start. The page says that personal data in the user's texts is masked and in answers is not.
+  - **Users** are shown by the last 8 characters of their id: the first ones are the time the login was made, the same for logins made within a minute.
+  - **Widget keys have their own page** (`/admin/widget`, "Website widget") instead of a part of the conversations: create, edit, turn off (after a question) and on, and the line of code for the website with a copy button. Shop data is off unless ticked, with a warning.
+  - **New in the backend:** `PATCH /admin/widget-keys/{id}` takes `updated_at` and answers 409 if the key has changed since, as the reviews (12.3) and descriptions (12.4) do. Otherwise an old form could bring back a site that another admin had just removed. Only changed fields are sent. Turning a key **off** does not check the version: it must always work.
+  - **Shared:** the question before deleting is now `ConfirmButton`, used for turning a key off too.
+  - **Browser tests:** find a conversation and see its passages; create a key, open the chat on another site with exactly the code shown, turn the key off, and the chat no longer opens there. The test server allows 100 logins per minute instead of 10, because every test logs in from one address.
+  - **Tried for real** on a **copy** of the data with the real backend and Groq, desktop in English and phone width in Bangla: three questions, a vote, a new key.
+  - **Seen there, not part of this step:** "How many orders were delivered last month?" and then "And the month before?" both gave 191. The debug view shows why: the follow-up was rewritten to "... delivered the month before?", and the query used last month again. For the evaluation (13.6).
+  - **Tests:** 2 new in the backend, 23 in the frontend and 2 browser tests. 28 behaviours were broken on purpose; two were not noticed at first (clearing a text that was not searched for, and the focus after a confirmed question) and have tests now.
 
 Pages load their data on the server where possible; only interactive parts run in the browser.
 

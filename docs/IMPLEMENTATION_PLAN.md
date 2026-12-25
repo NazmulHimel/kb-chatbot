@@ -119,7 +119,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 - [x] 12.3 Knowledge review.
 - [x] 12.4 Schema.
 - [x] 12.5 Insights.
-- [ ] 12.6 Conversations and widget keys.
+- [x] 12.6 Conversations and widget keys.
 
 ### Prompt 13, part 2 — Evaluation
 
@@ -135,7 +135,7 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 
 ## Recommended next task
 
-12.6, conversations (search and debug view) and widget keys in the admin panel, on the branch `feature/phase-03`. Until then widget keys are created with the API (`POST /api/v1/admin/widget-keys` as an admin).
+13.6, sixty evaluation questions, on the branch `feature/phase-03`. The admin panel (Prompt 12) is complete. Two wrong answers seen in live runs belong among the questions: "How can I cancel my order?" (12.1) and the follow-up "And the month before?" (12.6), see [the plan](plans/phase-03.md).
 
 **Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), and to 0009 (indexes only) the same day, again with permission and a backup (`data/app.before-0009.db`). It has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 

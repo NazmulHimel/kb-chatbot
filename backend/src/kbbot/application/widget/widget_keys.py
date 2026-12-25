@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 import structlog
 
-from kbbot.core.errors import Forbidden, NotFound, ValidationFailed
+from kbbot.core.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from kbbot.domain.models import Principal, UserRole, WidgetKey, normalize_origin
 from kbbot.domain.models.widget import is_public_key
 from kbbot.domain.ports import AccessTokenPort, ClockPort, WidgetKeyRepository
@@ -58,7 +58,10 @@ class CreateWidgetKey:
 
 class UpdateWidgetKey:
     """Change a key: its name, sites, shop data, or turn it off. Visitor tokens it already
-    gave out stay valid until they expire (30 minutes by default)."""
+    gave out stay valid until they expire (30 minutes by default).
+
+    ``seen`` is the ``updated_at`` the admin has read. If the key has changed since, nothing
+    happens and :class:`Conflict` is raised: an old form must not bring back a removed site."""
 
     def __init__(self, keys: WidgetKeyRepository, clock: ClockPort) -> None:
         self._keys = keys
@@ -73,10 +76,13 @@ class UpdateWidgetKey:
         allowed_origins: Iterable[str] | None = None,
         allow_shop_data: bool | None = None,
         active: bool | None = None,
+        seen: datetime | None = None,
     ) -> WidgetKey:
         key = await self._keys.get(tenant_id, key_id)
         if key is None:
             raise NotFound("Widget key not found")
+        if seen is not None and seen != key.updated_at:
+            raise Conflict("The widget key has changed since you read it. Please check it again.")
         changes: dict[str, object] = {"updated_at": self._clock.now()}
         if name is not None:
             changes["name"] = name.strip()

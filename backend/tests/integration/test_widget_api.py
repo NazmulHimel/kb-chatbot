@@ -83,6 +83,17 @@ def test_admins_create_list_and_change_keys(client: TestClient) -> None:
     assert client.get(KEYS).json()["items"][1]["active"] is False
 
 
+def test_a_change_to_an_older_version_is_a_409(client: TestClient) -> None:
+    key = new_key(client)
+    address, read = f"{KEYS}/{key['id']}", {"updated_at": key["updated_at"]}
+    assert client.patch(address, json={"name": "First", **read}).status_code == 200
+    late = client.patch(address, json={"name": "Second", **read})
+    assert late.status_code == 409
+    assert late.json()["type"] == "urn:kbbot:problem:conflict"
+    assert client.get(KEYS).json()["items"][0]["name"] == "First"
+    assert client.patch(address, json={"active": False}).status_code == 200  # not asked for
+
+
 @pytest.mark.parametrize(
     "body",
     [

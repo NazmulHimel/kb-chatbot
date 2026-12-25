@@ -36,6 +36,7 @@ from kbbot.core.config import (
     IngestionSettings,
     JobSettings,
     RagSettings,
+    SecuritySettings,
     Settings,
     VectorSettings,
 )
@@ -127,6 +128,8 @@ def e2e_settings(folder: Path) -> Settings:
         embedding=EmbeddingSettings(preload=False),
         rag=RagSettings(use_reranker=False),
         jobs=JobSettings(scheduler_enabled=False),
+        # Every browser test logs in, all from one address.
+        security=SecuritySettings(login_rate_limit="100/minute"),
         hf_home=folder / "hf-cache",
     )
 

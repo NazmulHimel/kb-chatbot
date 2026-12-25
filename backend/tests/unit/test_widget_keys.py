@@ -13,7 +13,7 @@ from kbbot.application.widget.widget_keys import (
     WidgetSession,
     active_widget_key,
 )
-from kbbot.core.errors import Forbidden, NotFound, Unauthenticated, ValidationFailed
+from kbbot.core.errors import Conflict, Forbidden, NotFound, Unauthenticated, ValidationFailed
 from kbbot.domain.models import Principal, UserRole, WidgetKey, normalize_origin
 from kbbot.domain.models.widget import is_public_key, new_public_key
 from kbbot.infrastructure.security.jwt_tokens import JwtAccessTokens
@@ -157,6 +157,24 @@ async def test_a_key_changes_only_what_is_given() -> None:
     assert changed.allow_shop_data
     assert not changed.active
     assert keys.items[original.id] == changed
+
+
+async def test_an_old_form_does_not_undo_a_newer_change() -> None:
+    keys, clock = InMemoryWidgetKeyRepository(), FixedClock(NOW)
+    read = key(created_at=NOW, updated_at=NOW)
+    await keys.add(read)
+    clock.advance(minutes=5)
+    update = UpdateWidgetKey(keys, clock)
+    newer = await update.execute(
+        "demo", read.id, allowed_origins=["https://new.example"], seen=read.updated_at
+    )
+
+    sites = ["https://shop.example", "https://more.example"]
+    with pytest.raises(Conflict):
+        await update.execute("demo", read.id, allowed_origins=sites, seen=read.updated_at)
+    assert keys.items[read.id] == newer
+    await update.execute("demo", read.id, allowed_origins=sites, seen=newer.updated_at)
+    assert keys.items[read.id].allowed_origins == tuple(sites)
 
 
 async def test_keys_of_other_tenants_are_not_found() -> None:

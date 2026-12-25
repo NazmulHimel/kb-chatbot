@@ -2,10 +2,12 @@
 
 import {
   ChartColumnIcon,
+  CodeXmlIcon,
   DatabaseIcon,
   GraduationCapIcon,
   type LucideIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   TablePropertiesIcon,
 } from "lucide-react";
 import type { Route } from "next";
@@ -21,12 +23,14 @@ import type { Dictionary } from "@/lib/i18n/dictionary";
 
 const CONTENT_ID = "content";
 
-/** The pages of the panel; each step of prompt 12 adds its own. */
+/** The pages of the panel. */
 const SECTIONS: { href: Route; name: keyof Dictionary["admin"]["sections"]; icon: LucideIcon }[] = [
   { href: "/admin/sources", name: "sources", icon: DatabaseIcon },
   { href: "/admin/knowledge", name: "knowledge", icon: GraduationCapIcon },
   { href: "/admin/schema", name: "schema", icon: TablePropertiesIcon },
   { href: "/admin/insights", name: "insights", icon: ChartColumnIcon },
+  { href: "/admin/conversations", name: "conversations", icon: MessagesSquareIcon },
+  { href: "/admin/widget", name: "widget", icon: CodeXmlIcon },
 ];
 
 /** Header and navigation around every admin page. */

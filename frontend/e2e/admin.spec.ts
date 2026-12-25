@@ -207,3 +207,92 @@ test("an admin sees how the chat is doing", async ({ page }) => {
   await expect(topic).toBeVisible();
   expect(calls).toContain("/api/v1/admin/stats");
 });
+
+test("an admin finds a conversation and sees how its answer was made", async ({ page }) => {
+  await page.goto("/login?next=%2Fchat");
+  await logIn(page);
+  await page.getByLabel("Your question").fill("Can I return a scarf? Call 01712345678.");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Not helpful" })).toBeVisible();
+
+  await page.goto("/admin/conversations");
+  await page.getByLabel("Text in a question or an answer").fill("scarf");
+  await page.getByRole("button", { name: "Search" }).click();
+  const list = page.getByRole("main").getByRole("listitem");
+  await expect(list).toHaveCount(1);
+  await expect(list).toContainText("Can I return a scarf?");
+  await expect(list).not.toContainText("01712345678");
+  await expect(page).toHaveURL(/\/admin\/conversations\?q=scarf$/);
+
+  // The search is in the address, so the server sends the found list with the page.
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/v1/")) calls.push(request.url());
+  });
+  await page.reload();
+  await expect(list).toHaveCount(1);
+  await list.getByRole("link").click();
+  await expect(page).toHaveURL(/\/admin\/conversations\/[^/?]+\?q=scarf$/);
+  const answer = list.filter({ has: page.getByRole("heading", { name: "Answer" }) });
+  await expect(answer).toContainText("You can return an item within 7 days of delivery [1].");
+  await expect(answer).toContainText("e2e-scripted");
+  const passage = answer.locator("details").first();
+  await expect(passage).toContainText("Used in the answer");
+  await passage.locator("summary").click();
+  await expect(passage.getByText("Bring the receipt.")).toBeVisible();
+  expect(calls).toEqual([]);
+
+  await page.getByRole("link", { name: "All conversations" }).click();
+  await expect(page.getByLabel("Text in a question or an answer")).toHaveValue("scarf");
+  await expect(list).toHaveCount(1);
+  await page.getByRole("link", { name: "Conversations", exact: true }).click();
+  await expect(page.getByLabel("Text in a question or an answer")).toHaveValue("");
+  await expect(list).not.toHaveCount(1); // the other tests have asked something too
+});
+
+test("an admin puts the chat on a website, and takes it away again", async ({ page, context }) => {
+  const SITE = "http://localhost:3297";
+  await page.goto("/admin/widget");
+  await logIn(page);
+  await page.getByRole("button", { name: "New key" }).click();
+  await page.getByLabel("Name").fill("Blog");
+  await page.getByLabel("Websites").fill(`${SITE}/blog`);
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("scheme, host and port");
+  await page.getByLabel("Websites").fill(`${SITE}/`);
+  await page.getByRole("button", { name: "Create" }).click();
+  const key = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: "Blog" }) });
+  await expect(key).toContainText(`Websites: ${SITE}`);
+  await key.getByText("Code for the website").click();
+  const code = await key.locator("code").innerText();
+
+  // The code as it is, on a page of that website.
+  // (Why the permission: see `serveDemo` in chat.spec.ts.)
+  await context.grantPermissions(["local-network-access"]);
+  const blog = await context.newPage();
+  await blog.route(`${SITE}/`, (route) =>
+    route.fulfill({ contentType: "text/html", body: `<!doctype html><h1>Blog</h1>${code}` }),
+  );
+  await blog.goto(`${SITE}/`);
+  await blog.getByRole("button", { name: "Open the chat" }).click();
+  const box = blog
+    .frameLocator('iframe[title="Chat"]')
+    .getByRole("textbox", { name: "Your question" });
+  await expect(box).toBeVisible();
+
+  await key.getByRole("button", { name: "Turn off Blog" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click();
+  await expect(key.getByText("Off", { exact: true })).toBeVisible();
+  await expect(key.getByRole("heading", { name: "Blog" })).toBeFocused();
+  const widgetPage = blog.waitForResponse((response) => response.url().includes("/widget?"));
+  await blog.reload();
+  await blog.getByRole("button", { name: "Open the chat" }).click();
+  expect((await widgetPage).headers()["content-security-policy"]).toContain(
+    "frame-ancestors 'none'",
+  );
+  await expect(box).toHaveCount(0);
+  await blog.close();
+});

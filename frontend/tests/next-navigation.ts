@@ -3,7 +3,7 @@
  * Like the real router, it follows `history.pushState` and `history.replaceState`.
  * Use it with `vi.mock("next/navigation", () => import("../../../tests/next-navigation"))`.
  */
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { vi } from "vitest";
 
 const listeners = new Set<() => void>();
@@ -39,6 +39,11 @@ export const router = {
 
 export function usePathname(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
+}
+
+export function useSearchParams(): URLSearchParams {
+  const search = useSyncExternalStore(subscribe, () => window.location.search);
+  return useMemo(() => new URLSearchParams(search), [search]);
 }
 
 export function useRouter() {
