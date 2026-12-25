@@ -104,6 +104,13 @@ npm --prefix frontend run types:api
 `npm run dev` and `npm start` only accept connections from this computer. The documentation that matches the installed Next.js
 version is in `frontend/node_modules/next/dist/docs`.
 
+## Checks on GitHub
+
+`.github/workflows/ci.yml` runs on every push: lint, types and tests of both parts and the browser
+tests, on Linux and without any keys. On `main` it then also builds the Docker images and starts
+them once. The images are not published. Tests that load the real models (`-m slow`) or ask the
+language model (`-m eval`) only run on your PC.
+
 ## Docker
 
 Runs the whole app in containers, with Docker Desktop started. Settings and the Groq key come from

@@ -129,13 +129,13 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 ### Prompt 14 — Packaging, CI, documentation
 
 - [x] 14.1 Docker.
-- [ ] 14.2 CI.
+- [x] 14.2 CI.
 - [ ] 14.3 README and ADRs.
 - [ ] 14.4 Final check from a fresh clone.
 
 ## Recommended next task
 
-First finish the run `baseline` of the evaluation: 43 of the 60 questions are done, then Groq's daily limit was reached. In `backend`: `.\.venv\Scripts\python.exe scripts\eval.py run baseline`. Do this **before** changing anything in `backend/src`, the questions or the settings: a run is only continued with the same code. Then 14.2, CI (the user pushes the branch for it), on the branch `feature/phase-03`, see [the plan](plans/phase-03.md).
+First finish the run `baseline` of the evaluation: 47 of the 60 questions are done, then Groq's daily limit was reached. In `backend`: `.\.venv\Scripts\python.exe scripts\eval.py run baseline`. Do this **before** changing anything in `backend/src`, the questions or the settings: a run is only continued with the same code. Then the user pushes the branch, so that CI (14.2) runs on GitHub for the first time; fix what it finds. Then 14.3, README and ADRs, on the branch `feature/phase-03`, see [the plan](plans/phase-03.md).
 
 **After the baseline run:** install the new package `onnxruntime` in `backend/.venv` (`.\.venv\Scripts\python.exe -m pip install -e ".[ml]" -c constraints.txt`). Until then scanned PDFs very probably fail outside Docker, see 14.1. PDFs with a text layer are not affected.
 

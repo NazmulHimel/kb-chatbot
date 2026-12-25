@@ -361,6 +361,13 @@ Pages load their data on the server where possible; only interactive parts run i
   - **Not tried:** the download of the embedding model at the first start (it was copied from the PC), the Ollama service, and `KBBOT_APP__ENV=production` behind a reverse proxy.
   - **Tests:** 10 for the rules of the setup, which need no Docker. 14 rules were broken on purpose; all were noticed.
 - **14.2 CI:** GitHub Actions on every push: lint, types and tests of both parts, the OpenAPI check; images are built on `main`. The tests run on Linux for the first time here, so expect a few Windows assumptions to surface.
+
+  ✅ *Done, with these changes and additions:*
+  - **`.github/workflows/ci.yml`,** on every push, five jobs: backend lint and types; backend tests in two parts side by side; the frontend's `npm run check`; the browser tests; and only on `main`, after all others, the Docker images. Those are built and started once, and must become healthy and serve the login page. They are not published.
+  - **No secrets,** read-only rights to the repository, and only GitHub's own actions. The backend is installed in the versions of `constraints.txt`.
+  - **Not in CI:** tests with real models (`slow`) and with the real language model (`eval`).
+  - **Tried on Linux in containers** from a clean clone, with the same commands: everything passed, except the one fault below. The workflow file passes `actionlint`. It has **not run on GitHub yet**, because that needs the user's push.
+  - **Found: an undeclared package.** `tests/integration/test_hardening.py` imports `httpx2`, which was only there through another package. Without it none of the integration tests started. It is now in the `dev` extra. No Windows assumption turned up in the code or the tests.
 - **14.3 Documentation:** README with a Mermaid diagram, Windows steps, table of all settings (a test checks that it is complete), and how to load data, run the evaluation, switch to Ollama or pgvector. ADR 0003 (LLM providers), 0004 (learning with human approval), 0006 (login and the forwarding route).
 - **14.4 Final check:** clone into an empty folder, follow the README word for word, ask one document question and one shop question, in English and in Bangla.
 
