@@ -59,6 +59,7 @@ data = [
 ]
 dev = [
   "faker>=33.0",  # the shop seed script and its tests
+  "pyyaml>=6.0",  # the evaluation questions in tests/eval
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "pytest-cov>=6.0",

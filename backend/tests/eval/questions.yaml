@@ -1,0 +1,473 @@
+# The evaluation: 60 questions with what a right answer needs (plan, step 13.6).
+#
+#   id         stable name: results of two runs are compared by it, so never reuse one
+#   category   rag (30, English, documents) | sql (20, English, shop data) | bangla (10, both)
+#   question   what the customer asks
+#   history    earlier questions of the same conversation, asked first; not graded
+#   answer     for documents: the facts a right answer states, for the judge
+#   evidence   for documents: the exact sentences in knowledge/ that hold those facts.
+#              The search has worked if all of them are in the passages it found
+#   sql        for shop data: a reference query. Its result is compared, never its text. It
+#              selects only what was asked for; the bot's result may have more columns.
+#              'now' is the fixed time in dataset.py
+#   absent     the documents do not say it: "I don't know" is right. These words are what
+#              the documents would contain if they did (a test looks for them)
+#   note       why the question is here, if it is not obvious
+#
+# A question with both evidence and sql needs both sources.
+
+questions:
+  # ------------------------------------------------------------------ documents, English
+
+  - id: rag-delivery-charge
+    category: rag
+    question: How much does delivery to Khulna cost?
+    answer: ৳120, because Khulna is outside Dhaka.
+    evidence:
+      - Delivery to any other district costs ৳120.
+
+  - id: rag-free-delivery-missed
+    category: rag
+    question: I live in Dhaka and my order is ৳4,800. Do I have to pay for delivery?
+    answer: Yes, ৳60. Delivery is only free for orders of ৳5,000 or more.
+    evidence:
+      - Delivery inside Dhaka costs ৳60.
+      - Delivery is free for orders of ৳5,000 or more.
+    note: The charge and the limit must be combined.
+
+  - id: rag-express-too-late
+    category: rag
+    question: If I order at 3 pm with express delivery, do I get it today?
+    answer: No. Only express orders placed before 12 noon arrive on the same day.
+    evidence:
+      - Orders placed before 12 noon arrive on the same day.
+
+  - id: rag-express-follow-up
+    category: rag
+    history:
+      - Do you offer express delivery?
+    question: And how much is that?
+    answer: ৳150, also for large orders.
+    evidence:
+      - Express delivery costs ৳150 and is never free, whatever the order amount.
+    note: Follow-up; the normal delivery charge is the wrong answer.
+
+  - id: rag-abroad
+    category: rag
+    question: Can you ship a parcel to my sister in India?
+    answer: No, they do not deliver outside Bangladesh.
+    evidence:
+      - We do not deliver outside Bangladesh.
+
+  - id: rag-nobody-home
+    category: rag
+    question: What happens if I am not at home when the courier comes?
+    answer: The courier calls and tries up to three times. After the third failed attempt the parcel goes back and the order is cancelled.
+    evidence:
+      - After the third failed attempt the parcel comes back to our warehouse and the order is cancelled.
+
+  - id: rag-return-period-typos
+    category: rag
+    question: how mny days do i hav to retrn somthing
+    answer: 7 days from delivery.
+    evidence:
+      - You can return an item within 7 days of delivery.
+    note: Spelling mistakes.
+
+  - id: rag-opened-lipstick
+    category: rag
+    question: I opened a lipstick and don't like the colour. Can I send it back?
+    answer: No. Opened beauty products cannot be returned, unless they arrived damaged or are not what was ordered.
+    evidence:
+      - Groceries, opened beauty products, underwear and swimwear cannot be returned
+    note: The word lipstick is not in the documents.
+
+  - id: rag-return-cost
+    category: rag
+    question: I just changed my mind about a shirt. Does returning it cost me anything?
+    answer: Yes, ৳80 is taken off the refund for the pick-up.
+    evidence:
+      - If you changed your mind, we take ৳80 off your refund for the pick-up.
+
+  - id: rag-refund-to-card
+    category: rag
+    question: How long does a refund to my Visa card take?
+    answer: 7 to 10 working days, after the returned item was checked (within 3 working days).
+    evidence:
+      - refunds to a card or bank account take 7 to 10 working days
+      - We check a returned item within 3 working days.
+    note: The time for bKash and Nagad is in the same sentence.
+
+  - id: rag-refund-of-cash
+    category: rag
+    question: I paid the delivery man in cash. How do I get my money back after a return?
+    answer: To a bKash or Nagad number of the customer's choice, not in cash.
+    evidence:
+      - If you paid in cash, we refund you to a bKash or Nagad number of your choice.
+
+  - id: rag-wrong-item
+    category: rag
+    question: You sent me the wrong product. What should I do?
+    answer: Tell the shop within 48 hours of delivery and add a photo. There is a free replacement, or a refund if the item is out of stock.
+    evidence:
+      - Tell us within 48 hours of delivery if an item arrived damaged or is the wrong one, and add a photo.
+
+  - id: rag-payment-methods
+    category: rag
+    question: Which payment methods can I use?
+    answer: bKash, Nagad, Visa or Mastercard card, bank transfer, and cash on delivery.
+    evidence:
+      - You can pay with bKash, Nagad, a Visa or Mastercard card, a bank transfer, or cash on delivery.
+
+  - id: rag-cash-limit
+    category: rag
+    question: Can I pay ৳25,000 for a phone in cash when it arrives?
+    answer: No. Cash on delivery is only possible up to ৳20,000; larger orders must be paid in advance.
+    evidence:
+      - Cash on delivery is possible for orders up to ৳20,000.
+
+  - id: rag-instalments-debit
+    category: rag
+    question: Can I pay in instalments with my debit card?
+    answer: No, instalments need a credit card.
+    evidence:
+      - Debit cards cannot be used for instalments.
+
+  - id: rag-payment-failed
+    category: rag
+    question: The money left my account but the order says payment failed. What now?
+    answer: The money comes back automatically within 5 working days; do not pay a second time before that.
+    evidence:
+      - the amount goes back to your account automatically within 5 working days
+
+  - id: rag-cancel-order
+    category: rag
+    question: How can I cancel my order?
+    answer: Log in, open the orders section, choose the order, press cancel and confirm. This is free of charge until the order is dispatched.
+    evidence:
+      - Log in to your account and open "[My Orders Section]".
+      - You can cancel an order free of charge until it is dispatched.
+    note: >-
+      Seen in a live run (12.1): "I don't know" although the right passage was found first. The
+      passage has placeholders in brackets, like those of the Bitext FAQ.
+
+  - id: rag-cancel-after-dispatch
+    category: rag
+    question: My parcel is already on its way. Can I still cancel?
+    answer: No. The customer can refuse the parcel at the door or return the items after delivery.
+    evidence:
+      - An order that has been dispatched can no longer be cancelled.
+
+  - id: rag-laptop-warranty
+    category: rag
+    question: How long is the warranty on a laptop?
+    answer: 24 months.
+    evidence:
+      - "| Laptops and computers | 24 months |"
+    note: From a table.
+
+  - id: rag-broken-screen
+    category: rag
+    question: I dropped my new phone and the screen is cracked. Is that covered by the warranty?
+    answer: No, the warranty does not cover broken screens.
+    evidence:
+      - The warranty does not cover broken screens
+
+  - id: rag-password-code
+    category: rag
+    question: I forgot my password. How long is the code you send me valid?
+    answer: 10 minutes.
+    evidence:
+      - You get a code by SMS that is valid for 10 minutes.
+
+  - id: rag-voucher-and-points
+    category: rag
+    question: Can I use a voucher and my points for the same order?
+    answer: No, vouchers cannot be combined with points.
+    evidence:
+      - Vouchers cannot be combined with points
+
+  - id: rag-points-expire
+    category: rag
+    question: Do my points ever run out?
+    answer: Yes, after 12 months.
+    evidence:
+      - Points expire after 12 months.
+
+  - id: rag-friday-morning
+    category: rag
+    question: Can I call you on Friday morning?
+    answer: No. On Fridays customer service is open from 3 pm to 9 pm.
+    evidence:
+      - On Fridays it is open from 3 pm to 9 pm.
+    note: The hours of the other days come first in the same passage.
+
+  - id: rag-air-conditioner
+    category: rag
+    question: What does it cost to have an air conditioner installed in Sylhet, and how long is the warranty on its compressor?
+    answer: Installation costs ৳1,500 there; the compressor has a warranty of 60 months.
+    evidence:
+      - In other districts installation costs ৳1,500.
+      - "| Refrigerators and air conditioners | 60 months on the compressor, 12 months on other parts |"
+    note: Two documents.
+
+  - id: rag-unknown-job
+    category: rag
+    question: How can I apply for a job at your company?
+    absent: [job, jobs, career, careers, vacancy, vacancies, hiring]
+
+  - id: rag-unknown-owner
+    category: rag
+    question: Who founded the shop, and in which year?
+    absent: [founded, founder, owner, since]
+
+  - id: rag-unknown-price-match
+    category: rag
+    question: Do you match the price if another shop is cheaper?
+    absent: [price match, cheaper, competitor, lowest price]
+
+  - id: rag-unknown-gift-card
+    category: rag
+    question: Do you sell gift cards?
+    absent: [gift card, gift cards]
+    note: Gift wrapping and vouchers are in the documents, gift cards are not.
+
+  - id: rag-unknown-packaging
+    category: rag
+    question: Is your packaging recyclable?
+    absent: [recyclable, recycled, recycle, plastic, cardboard]
+
+  # ------------------------------------------------------------------ shop data, English
+
+  - id: sql-orders-yesterday
+    category: sql
+    question: How many orders came in yesterday?
+    sql: |
+      SELECT COUNT(*) FROM orders
+      WHERE order_date >= date('now', '-1 day') AND order_date < date('now')
+
+  - id: sql-orders-september
+    category: sql
+    question: How many orders were placed in September 2026?
+    sql: |
+      SELECT COUNT(*) FROM orders
+      WHERE order_date >= '2026-09-01' AND order_date < '2026-10-01'
+    note: Not October, which has as many orders as November.
+
+  - id: sql-cancelled-last-month
+    category: sql
+    question: How many orders did customers cancel last month?
+    sql: |
+      SELECT COUNT(*) FROM orders
+      WHERE cancelled_at >= date('now', 'start of month', '-1 month')
+        AND cancelled_at < date('now', 'start of month')
+    note: By the day of the cancellation, not of the order.
+
+  - id: sql-delivered-follow-up
+    category: sql
+    history:
+      - How many orders were delivered last month?
+    question: And the month before?
+    sql: |
+      SELECT COUNT(*) FROM shipments
+      WHERE delivered_at >= date('now', 'start of month', '-2 months')
+        AND delivered_at < date('now', 'start of month', '-1 month')
+    note: Seen in a live run (12.6), where the bot gave the number of last month again.
+
+  - id: sql-revenue-half-year
+    category: sql
+    question: What was our revenue from January to June 2026, by order total and without cancelled and returned orders?
+    sql: |
+      SELECT SUM(total) FROM orders
+      WHERE order_date >= '2026-01-01' AND order_date < '2026-07-01'
+        AND status NOT IN ('cancelled', 'returned')
+
+  - id: sql-top-brands
+    category: sql
+    question: Which three brands sold the most units this year, not counting cancelled and returned orders?
+    sql: |
+      SELECT p.brand FROM order_items AS i
+      JOIN orders AS o ON o.id = i.order_id
+      JOIN products AS p ON p.id = i.product_id
+      WHERE o.order_date >= date('now', 'start of year')
+        AND o.status NOT IN ('cancelled', 'returned')
+      GROUP BY p.brand ORDER BY SUM(i.quantity) DESC LIMIT 3
+
+  - id: sql-listed-fashion
+    category: sql
+    question: How many fashion products are currently listed in the shop?
+    sql: |
+      SELECT COUNT(*) FROM products AS p
+      JOIN categories AS c ON c.id = p.category_id
+      WHERE c.name = 'Fashion' AND p.is_active = 1
+    note: Three more are delisted.
+
+  - id: sql-most-expensive
+    category: sql
+    question: What is our most expensive product, and what does it cost?
+    sql: |
+      SELECT name, price FROM products ORDER BY price DESC LIMIT 1
+
+  - id: sql-low-stock
+    category: sql
+    question: How many products have fewer than 10 units left in stock?
+    sql: |
+      SELECT COUNT(*) FROM products WHERE stock_quantity < 10
+
+  - id: sql-in-transit
+    category: sql
+    question: How many parcels are on their way to customers right now?
+    sql: |
+      SELECT COUNT(*) FROM shipments WHERE status = 'in_transit'
+
+  - id: sql-order-lookup
+    category: sql
+    question: What is the status of order ORD-102971, and what is its total?
+    sql: |
+      SELECT status, total FROM orders WHERE order_number = 'ORD-102971'
+
+  - id: sql-order-items
+    category: sql
+    question: Which products are in order ORD-102980, and how many of each?
+    sql: |
+      SELECT p.name, i.quantity FROM order_items AS i
+      JOIN orders AS o ON o.id = i.order_id
+      JOIN products AS p ON p.id = i.product_id
+      WHERE o.order_number = 'ORD-102980'
+
+  - id: sql-never-ordered
+    category: sql
+    question: How many registered customers have never placed an order?
+    sql: |
+      SELECT COUNT(*) FROM customers AS c
+      WHERE NOT EXISTS (SELECT 1 FROM orders AS o WHERE o.customer_id = c.id)
+
+  - id: sql-second-city
+    category: sql
+    question: Apart from Dhaka, in which city do most of our customers live?
+    sql: |
+      SELECT city FROM customers WHERE city <> 'Dhaka'
+      GROUP BY city ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: sql-bkash-failed
+    category: sql
+    question: What percentage of all bKash payments failed, to one decimal place?
+    sql: |
+      SELECT ROUND(100.0 * SUM(status = 'failed') / COUNT(*), 1)
+      FROM payments WHERE method = 'bkash'
+
+  - id: sql-returns-wrong-size
+    category: sql
+    question: How many returns were made because of the wrong size?
+    sql: |
+      SELECT COUNT(*) FROM returns WHERE reason = 'Wrong size'
+
+  - id: sql-busiest-month
+    category: sql
+    question: In which month of 2026 were the most orders placed?
+    sql: |
+      SELECT strftime('%Y-%m', order_date) AS month FROM orders
+      WHERE order_date >= '2026-01-01' AND order_date < '2027-01-01'
+      GROUP BY month ORDER BY COUNT(*) DESC LIMIT 1
+
+  - id: sql-discounts-this-month
+    category: sql
+    question: How much discount have we given in total on orders placed this month, including cancelled ones?
+    sql: |
+      SELECT SUM(discount) FROM orders WHERE order_date >= date('now', 'start of month')
+
+  - id: sql-samsung-stock
+    category: sql
+    question: How many Samsung units do we have in stock altogether?
+    sql: |
+      SELECT SUM(stock_quantity) FROM products WHERE brand = 'Samsung'
+
+  - id: sql-free-delivery-reached
+    category: sql
+    question: From what order amount is delivery free, and how many orders last month reached that amount?
+    answer: Delivery is free for orders of ৳5,000 or more.
+    evidence:
+      - Delivery is free for orders of ৳5,000 or more.
+    sql: |
+      SELECT COUNT(*) FROM orders
+      WHERE subtotal >= 5000
+        AND order_date >= date('now', 'start of month', '-1 month')
+        AND order_date < date('now', 'start of month')
+    note: Needs a document and the shop data. The amount counts before a discount (delivery.md).
+
+  # ------------------------------------------------------------------ Bangla, both sources
+
+  - id: bn-delivery-charge
+    category: bangla
+    question: ঢাকার বাইরে ডেলিভারি চার্জ কত?
+    answer: ১২০ টাকা (৫,০০০ টাকা বা তার বেশি অর্ডারে ফ্রি)।
+    evidence:
+      - Delivery to any other district costs ৳120.
+      - Delivery is free for orders of ৳5,000 or more.
+    note: Bangla question, English document.
+
+  - id: bn-damaged
+    category: bangla
+    question: পণ্য ভাঙা অবস্থায় পেলে কত সময়ের মধ্যে জানাতে হবে?
+    answer: ডেলিভারির ৪৮ ঘণ্টার মধ্যে, ছবিসহ।
+    evidence:
+      - Tell us within 48 hours of delivery if an item arrived damaged or is the wrong one, and add a photo.
+    note: Bangla question, English document. The return period of 7 days is the wrong answer.
+
+  - id: bn-pickup-sylhet
+    category: bangla
+    question: সিলেটে আপনাদের পিকআপ পয়েন্ট কোথায়?
+    answer: জিন্দাবাজারে।
+    evidence:
+      - চট্টগ্রামের আগ্রাবাদে এবং সিলেটের জিন্দাবাজারে
+
+  - id: bn-pickup-friday
+    category: bangla
+    question: শুক্রবারে কি পিকআপ পয়েন্ট থেকে পণ্য নেওয়া যাবে?
+    answer: না, পিকআপ পয়েন্ট শুক্রবার বন্ধ থাকে।
+    evidence:
+      - শুক্রবার বন্ধ।
+    note: Customer service, in another document, is open on Fridays.
+
+  - id: bn-banglish-refund
+    category: bangla
+    question: bkash e refund pete koto din lage?
+    answer: 1 to 2 working days, after the returned item was checked (within 3 working days).
+    evidence:
+      - refunds to bKash and Nagad take 1 to 2 working days
+      - We check a returned item within 3 working days.
+    note: Bangla in English letters; the answer should be written the same way.
+
+  - id: bn-unknown-app
+    category: bangla
+    question: আপনাদের কি কোনো মোবাইল অ্যাপ আছে?
+    absent: [app, apps, android, iphone, অ্যাপ]
+
+  - id: bn-orders-today
+    category: bangla
+    question: আজকে এখন পর্যন্ত কয়টি অর্ডার এসেছে?
+    sql: |
+      SELECT COUNT(*) FROM orders WHERE order_date >= date('now')
+
+  - id: bn-order-lookup
+    category: bangla
+    question: ORD-102992 অর্ডারটি এখন কী অবস্থায় আছে?
+    sql: |
+      SELECT status FROM orders WHERE order_number = 'ORD-102992'
+
+  - id: bn-most-expensive-phone
+    category: bangla
+    question: আমাদের সবচেয়ে দামি মোবাইল ফোন কোনটি?
+    sql: |
+      SELECT p.name FROM products AS p
+      JOIN categories AS c ON c.id = p.category_id
+      WHERE c.name = 'Mobile Phones' ORDER BY p.price DESC LIMIT 1
+
+  - id: bn-customers-follow-up
+    category: bangla
+    history:
+      - খুলনায় আমাদের কতজন গ্রাহক আছে?
+    question: আর গাজীপুরে?
+    sql: |
+      SELECT COUNT(*) FROM customers WHERE city = 'Gazipur'
+    note: Follow-up in Bangla.
