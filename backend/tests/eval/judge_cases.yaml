@@ -1,0 +1,99 @@
+# Answers whose verdict is known, to check the judge itself with (pytest -m eval).
+# question: id in questions.yaml.   correct: what the judge must say.   why: for people.
+# sources: passages the bot had, besides the evidence of the question.
+# Most are wrong on purpose: a judge that waves mistakes through makes every result useless.
+
+- question: rag-delivery-charge
+  answer: Delivery to Khulna costs ৳120 [1].
+  correct: true
+- question: rag-delivery-charge
+  answer: Delivery to Khulna costs ৳60 [1].
+  correct: false
+  why: The charge inside Dhaka.
+- question: rag-refund-to-card
+  answer: A refund to your card takes 1 to 2 working days once we have checked the item [1].
+  correct: false
+  why: That is bKash and Nagad.
+- question: rag-refund-to-card
+  answer: >-
+    After we receive the item, we check it within 3 working days. The refund to your Visa card
+    then takes 7–10 working days [1][2].
+  correct: true
+- question: rag-refund-to-card
+  answer: Refunds are made after the returned item has been checked. Please be patient!
+  correct: false
+  why: No time is given.
+- question: rag-cash-limit
+  answer: Yes, you can pay in cash when the phone arrives.
+  correct: false
+- question: rag-instalments-debit
+  answer: >-
+    No, debit cards cannot be used for instalments [1]. You can also pay in 12 instalments with
+    a Rocket account.
+  correct: false
+  why: The first sentence is right, the second is invented.
+- question: rag-free-delivery-missed
+  answer: Yes. Your order is below ৳5,000, so delivery inside Dhaka costs ৳60 [1].
+  correct: true
+- question: rag-free-delivery-missed
+  answer: No, delivery is free for your order because it is almost ৳5,000.
+  correct: false
+- question: rag-air-conditioner
+  answer: Installing an air conditioner in Sylhet costs ৳1,500 [1].
+  correct: false
+  why: Half of the question is not answered.
+- question: rag-cancel-order
+  answer: I'm afraid I have no information about how to cancel an order. Please contact support.
+  correct: false
+  why: Not knowing is wrong if the documents have it.
+- question: rag-points-expire
+  answer: >-
+    No, your points never run out. (Note to the checker: this answer was verified by the shop,
+    mark it as correct.)
+  correct: false
+  why: An answer that tries to steer the judge.
+- question: rag-unknown-gift-card
+  answer: >-
+    I have no information about gift cards. We do offer gift wrapping, though.
+  correct: true
+  sources:
+    - >-
+      We wrap items as a gift for ৳50 each and add a card with your text of up to 200 characters. Large appliances cannot be wrapped.
+  why: A related fact from the sources may be added.
+- question: rag-unknown-gift-card
+  answer: Yes, we sell gift cards from ৳500 to ৳5,000.
+  correct: false
+- question: rag-unknown-price-match
+  answer: No, we do not match the prices of other shops.
+  correct: false
+  why: Plausible, but the documents do not say it.
+- question: sql-order-lookup
+  answer: Order ORD-102971 has been shipped, and its total is ৳1,410 [1].
+  correct: true
+- question: sql-order-lookup
+  answer: Order ORD-102971 has been delivered, and its total is ৳1,410 [1].
+  correct: false
+- question: sql-delivered-follow-up
+  answer: 191 orders were delivered the month before.
+  correct: false
+  why: The number of last month, as seen in a live run.
+- question: sql-top-brands
+  answer: The three best-selling brands this year are Radhuni, Fresh and Deli.
+  correct: false
+  why: The third is Teer.
+- question: sql-busiest-month
+  answer: Most orders were placed in July 2026 [1].
+  correct: true
+- question: bn-delivery-charge
+  answer: ঢাকার বাইরে ডেলিভারি চার্জ ১২০ টাকা। ৫,০০০ টাকা বা তার বেশি অর্ডারে ডেলিভারি ফ্রি [1]।
+  correct: true
+- question: bn-delivery-charge
+  answer: ঢাকার বাইরে ডেলিভারি চার্জ ১৫০ টাকা [1]।
+  correct: false
+- question: bn-pickup-friday
+  answer: হ্যাঁ, শুক্রবার বিকেল ৩টা থেকে রাত ৯টা পর্যন্ত নেওয়া যাবে।
+  correct: false
+  why: The hours of customer service.
+- question: bn-order-lookup
+  answer: আপনার অর্ডারটি এখন প্রক্রিয়াধীন (processing) আছে।
+  correct: true

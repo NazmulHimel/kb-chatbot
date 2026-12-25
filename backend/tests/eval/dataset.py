@@ -19,8 +19,12 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from kbbot.domain.models import Route
+from kbbot.application.sql.schema_catalog import readable_columns
+from kbbot.application.sql.validator import SQLValidator
+from kbbot.core.config import SQLSettings
+from kbbot.domain.models import Route, SQLResult
 from kbbot.infrastructure.shop.seed import seed_shop_database
+from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 
 EVAL_DIR = Path(__file__).parent
 KNOWLEDGE_DIR = EVAL_DIR / "knowledge"
@@ -99,3 +103,13 @@ def load_knowledge(folder: Path = KNOWLEDGE_DIR) -> Mapping[str, str]:
 def seed_eval_shop(path: Path) -> None:
     """Create the evaluation's shop database at ``path``, which must not exist yet."""
     seed_shop_database(path, seed=SHOP_SEED, today=NOW.date())
+
+
+async def run_reference(path: Path, sql: str) -> SQLResult:
+    """Run a query as the bot's own run: validated, for the tenant, and at the fixed time."""
+    settings = SQLSettings()
+    shop = SqliteShopDatabase(path, row_limit=settings.row_limit)
+    schema = {t.name: t for t in await shop.get_schema()}
+    validator = SQLValidator(row_limit=settings.row_limit, timezone=settings.tz)
+    query = validator.validate(sql, tenant_id=TENANT, tables=readable_columns(schema), now=NOW)
+    return await shop.execute_readonly(query.sql, params=query.params)

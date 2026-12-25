@@ -16,20 +16,16 @@ import yaml
 from pydantic import ValidationError
 
 from kbbot.application.ingestion.chunker import StructureAwareChunker, passage_body
-from kbbot.application.sql.schema_catalog import readable_columns
-from kbbot.application.sql.validator import SQLValidator
-from kbbot.core.config import RagSettings, SQLSettings
-from kbbot.domain.models import ParsedDocument, Route, SQLResult
+from kbbot.core.config import RagSettings
+from kbbot.domain.models import ParsedDocument, Route
 from kbbot.infrastructure.shop.examples import SHOP_EXAMPLES
 from kbbot.infrastructure.shop.seed import TABLES
-from kbbot.infrastructure.shop.sqlite_shop_db import SqliteShopDatabase
 from tests.eval.dataset import (
-    NOW,
-    TENANT,
     Category,
     EvalQuestion,
     load_knowledge,
     load_questions,
+    run_reference,
     seed_eval_shop,
 )
 
@@ -53,16 +49,6 @@ def shop_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("eval") / "shop.db"
     seed_eval_shop(path)
     return path
-
-
-async def run(path: Path, sql: str) -> SQLResult:
-    """As the bot's own queries run: validated, for the tenant, and at the fixed time."""
-    settings = SQLSettings()
-    shop = SqliteShopDatabase(path, row_limit=settings.row_limit)
-    schema = {t.name: t for t in await shop.get_schema()}
-    validator = SQLValidator(row_limit=settings.row_limit, timezone=settings.tz)
-    query = validator.validate(sql, tenant_id=TENANT, tables=readable_columns(schema), now=NOW)
-    return await shop.execute_readonly(query.sql, params=query.params)
 
 
 def numbers(text: str) -> set[str]:
@@ -152,7 +138,7 @@ def test_every_document_is_needed() -> None:
 async def test_a_reference_query_has_one_clear_result(
     question: EvalQuestion, shop_path: Path
 ) -> None:
-    result = await run(shop_path, question.sql or "")
+    result = await run_reference(shop_path, question.sql or "")
     assert result.rows
     assert not result.truncated
     # Nothing found, or 0, is also what many wrong queries give.
@@ -166,7 +152,7 @@ async def test_a_ranking_has_no_tie_at_its_end(question: EvalQuestion, shop_path
         " ".join((question.sql or "").split()),
     )
     assert match, "write it as SELECT … ORDER BY … DESC LIMIT n"
-    ranked = await run(
+    ranked = await run_reference(
         shop_path, f"SELECT {match['by']} AS rank_value, {match['rest']} ORDER BY 1 DESC"
     )
     values = [row[0] for row in ranked.rows]
@@ -182,12 +168,12 @@ async def test_another_month_gives_another_number(shop_path: Path) -> None:
         table = re.search(r"FROM (\w+)", ids[name])
         assert column
         assert table
-        months = await run(
+        months = await run_reference(
             shop_path,
             f"SELECT strftime('%Y-%m', {column[0]}) AS month, COUNT(*) FROM {table[1]} "  # noqa: S608
             f"WHERE {column[0]} >= '2026-07-01' AND {column[0]} < '2026-12-01' GROUP BY month",
         )
-        right = (await run(shop_path, ids[name])).rows[0][0]
+        right = (await run_reference(shop_path, ids[name])).rows[0][0]
         assert [count for _, count in months.rows].count(right) == 1, name
 
 

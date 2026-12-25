@@ -119,13 +119,14 @@ testpaths = ["tests"]
 pythonpath = ["src", "."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra --strict-markers -m 'not slow'"
+addopts = "-ra --strict-markers -m 'not slow and not eval'"
 filterwarnings = [
   # Starlette nudges TestClient users towards the httpx2 fork; we stay on httpx for respx.
   "ignore:Using .httpx. with .starlette.testclient. is deprecated",
 ]
 markers = [
   "slow: loads real ML models or other slow resources (run with -m slow)",
+  "eval: asks the real language model to check the evaluation's judge (run with -m eval)",
   "integration: touches real infrastructure such as SQLite files",
 ]
 

@@ -330,6 +330,23 @@ Pages load their data on the server where possible; only interactive parts run i
   - Pytest marker `eval`, not part of the normal tests.
   - Check the judge itself: a set of wrong answers must be marked wrong.
 
+  ✅ *Done, with these changes and additions:*
+  - **Commands:** `scripts/eval.py run <name>`, `report <name>` and `compare <before> <after>`. The code is in `tests/eval/`; results are saved in `tests/eval/results/<name>.json`, to be committed if they are worth keeping.
+  - **What runs:** the real pipeline with the settings of `.env`, over a temporary folder with its own databases and the fixed clock. The Ollama fallback is off here, so that two models never share a run. The gretel query patterns are not loaded; the 20 hand-written SQL examples are.
+  - **Groq's free tier allows 100 requests a day and 8,000 tokens a minute per model.** A question needs about 2 requests, so **a full run takes two days**. Each answer is saved at once; at the daily limit the run stops, and the same command continues it. It refuses if the code, the questions or a setting has changed since. The limits are read from Groq's responses. Time spent waiting for them is not part of the answer times.
+  - **Hidden failures:** without the model, the router and the rewriter carry on with a default. Such an answer would look like the bot's mistake, so it is thrown away and asked again.
+  - **Judge:** `qwen/qwen3.8-27b`, not the bot's own model: it does not share its mistakes and has its own daily limit. It gets the question, the reference, the passages and rows the bot had, and the answer. "I don't know" is graded without it. An answer it lists any objection to is wrong, whatever else it says. `--rejudge` judges saved answers again without asking the bot.
+  - **The judge was checked** (`pytest -m eval`, 24 requests, 2 minutes): 24 answers with a known verdict, 16 of them wrong (other amounts, half answers, invented facts, one that tells the judge to accept it). All 24 right.
+  - **Numbers:** correct (whole and per group), passages found, query result right, "I don't know" rightly and wrongly, broken off, median and p95 of the first word and the whole answer. A comparison uses only the questions that both runs have judged, and lists each one that changed.
+  - **First measurement** (`baseline`, 42 of 60 questions: all 30 about documents, 11 about shop data, 1 in Bangla): correct 40 of 42, passages found 24 of 26, query result right 10 of 11, all 5 unanswerable questions recognised, p95 2.1 s. Bangla is hardly measured yet.
+  - **Seen there, not part of this step:**
+    - `rag-friday-morning` ("Can I call you on Friday morning?") was taken for small talk: the bot said that it is an AI and cannot take calls.
+    - `rag-abroad`: "I don't know", because the search does not connect India with "outside Bangladesh" (known from 13.6).
+    - `sql-revenue-half-year`: the query gave six months and the model added them up itself. Right this time, but a model's sums are not reliable.
+    - The two wrong answers from earlier live runs (12.1 and 12.6) were both right this time.
+  - **Not done:** a comparison of two real runs, because the second one needs two more days of Groq's free tier. `compare` is tested with made-up results only.
+  - **Tests:** 65 new ones without a model, in the normal run, and one with the marker `eval`. 40 behaviours were broken on purpose; six were not noticed at first and have tests now.
+
 ## Prompt 14 — Packaging, CI, documentation
 
 - **14.1 Docker:** backend (several stages, not root, CPU PyTorch, volumes for `data` and the models) and frontend (standalone), `docker-compose.yml` with optional Ollama. Migrations run at the start, health checks for both.
