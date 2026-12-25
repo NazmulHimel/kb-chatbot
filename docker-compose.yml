@@ -1,0 +1,69 @@
+# The whole app: docker compose up --build --wait   then http://localhost:3000
+# Settings and the API key come from .env (see .env.example). How to: README.md, "Docker".
+
+name: kb-chatbot
+
+services:
+  backend:
+    build: ./backend
+    image: kb-chatbot-backend
+    env_file: .env
+    # Paths and addresses inside the containers; they win over those in .env.
+    environment:
+      HF_HOME: /models
+      KBBOT_DB__APP_DB_URL: sqlite+aiosqlite:////app/data/app.db
+      KBBOT_DB__SHOP_DB_PATH: /app/data/shop.db
+      KBBOT_VECTOR__SQLITE_PATH: /app/data/vectors.db
+      KBBOT_INGESTION__UPLOAD_DIR: /app/data/uploads
+      # "localhost" in .env would be the container itself. Ollama on this PC instead of the
+      # service below: KBBOT_DOCKER_OLLAMA_URL=http://host.docker.internal:11434/v1
+      KBBOT_LLM__FALLBACK_BASE_URL: ${KBBOT_DOCKER_OLLAMA_URL:-http://ollama:11434/v1}
+      # Believe the visitor's address that the frontend passes on. Safe only because nothing
+      # but the frontend can reach the backend: never give it "ports".
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      # Not the folder data/ of this PC: SQLite's locks do not work reliably across the border
+      # between Windows and the containers.
+      - data:/app/data
+      - models:/models
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  frontend:
+    build: ./frontend
+    image: kb-chatbot-frontend
+    environment:
+      KBBOT_API_URL: http://backend:8000
+    ports:
+      # Only this PC. For others, put a reverse proxy with HTTPS in front that replaces
+      # X-Forwarded-For with the real address; do not open this port to the network.
+      - "127.0.0.1:${KBBOT_WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Optional local language model: docker compose --profile ollama up -d --wait
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+
+volumes:
+  data:
+  models:
+  ollama:

@@ -1,0 +1,11 @@
+# Only what the running backend needs; in this order, the later lines are the exceptions.
+*
+!alembic
+!alembic.ini
+!constraints.txt
+!docker
+!pyproject.toml
+!scripts
+!src
+scripts/eval.py
+**/__pycache__

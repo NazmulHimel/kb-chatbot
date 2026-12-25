@@ -350,6 +350,16 @@ Pages load their data on the server where possible; only interactive parts run i
 ## Prompt 14 — Packaging, CI, documentation
 
 - **14.1 Docker:** backend (several stages, not root, CPU PyTorch, volumes for `data` and the models) and frontend (standalone), `docker-compose.yml` with optional Ollama. Migrations run at the start, health checks for both.
+
+  ✅ *Done, with these changes and additions:*
+  - **Use:** README, section "Docker". Images: backend 3.4 GB, frontend 0.4 GB. Both healthy 14 seconds after `up`; the embedding model then needs 16 seconds more if it is already downloaded.
+  - **Data in Docker volumes, not in `data/`:** SQLite's locks do not work reliably across the border between Windows and a container. `docker/copy_data.sh` copies the PC's data and embedding model into them.
+  - **Only this PC can open it,** and only the frontend: the backend has no port, because it believes the visitor address that the frontend passes on. One backend process. Neither runs as root, and both have all Linux capabilities removed.
+  - **Exact versions:** `constraints.txt` holds the versions the backend was tested with; the image installs those.
+  - **Found by trying it: scanned PDFs could not be read.** Without `onnxruntime`, docling takes an OCR engine that downloads its models into its own package folder (read-only here), and the installed PyTorch refuses their old file format. That second part is the same on Windows. `onnxruntime` is now in the `ml` extra; its models come with the package. The build reads a test picture without network and stops if that fails.
+  - **Tried** as a separate copy with its own volumes: login, a scanned PDF through OCR to a cited, streamed answer, demo shop, new containers with the old data, stopping (3 seconds), copying the PC's data. The backend used up to 2.4 GB of memory.
+  - **Not tried:** the download of the embedding model at the first start (it was copied from the PC), the Ollama service, and `KBBOT_APP__ENV=production` behind a reverse proxy.
+  - **Tests:** 10 for the rules of the setup, which need no Docker. 14 rules were broken on purpose; all were noticed.
 - **14.2 CI:** GitHub Actions on every push: lint, types and tests of both parts, the OpenAPI check; images are built on `main`. The tests run on Linux for the first time here, so expect a few Windows assumptions to surface.
 - **14.3 Documentation:** README with a Mermaid diagram, Windows steps, table of all settings (a test checks that it is complete), and how to load data, run the evaluation, switch to Ollama or pgvector. ADR 0003 (LLM providers), 0004 (learning with human approval), 0006 (login and the forwarding route).
 - **14.4 Final check:** clone into an empty folder, follow the README word for word, ask one document question and one shop question, in English and in Bangla.

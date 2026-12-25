@@ -49,6 +49,8 @@ dependencies = [
 ml = [
   "sentence-transformers>=3.3",
   "docling>=2.15",
+  # docling reads scanned pages with it; without it OCR fails (docker/check_ocr.py says why).
+  "onnxruntime>=1.20",
 ]
 # Demo data scripts (Hugging Face datasets, fake shop data); install with  .\tasks.ps1 install-data
 data = [

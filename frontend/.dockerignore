@@ -1,0 +1,13 @@
+# Never copy secrets, or what this PC has built (its node_modules are for Windows)
+.env*
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.ruff_cache
+coverage
+e2e
+test-results
+playwright-report
+Dockerfile
+.dockerignore

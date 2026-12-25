@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   typedRoutes: true,
   poweredByHeader: false,
+  // For the Docker image only: `next start` does not work with such a build.
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   // The page policy and frame rules are set per request by src/proxy.ts.
   async headers() {
     return [{ source: "/:path*", headers: STATIC_HEADERS }];

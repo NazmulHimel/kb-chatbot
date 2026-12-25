@@ -101,6 +101,60 @@ After changing the backend's API, update its schema and the types generated from
 npm --prefix frontend run types:api
 ```
 
-`npm run dev` and `npm start` only accept connections from this computer: there is no login yet, and
-the frontend passes calls on to the backend. The documentation that matches the installed Next.js
+`npm run dev` and `npm start` only accept connections from this computer. The documentation that matches the installed Next.js
 version is in `frontend/node_modules/next/dist/docs`.
+
+## Docker
+
+Runs the whole app in containers, with Docker Desktop started. Settings and the Groq key come from
+`.env`, as above. From the project folder:
+
+```powershell
+docker compose up -d --build --wait   # http://localhost:3000
+docker compose exec backend python scripts/create_admin.py --email you@example.com
+docker compose logs -f backend        # what it is doing
+docker compose down                   # stop; the data stays
+```
+
+- **The first time takes a while.** The build downloads the Python packages, and the first start
+  downloads the embedding model (2.3 GB). The site opens before the model is there; the first
+  question waits for it. The images take about 4 GB, the backend up to 2.5 GB of memory.
+- **Set `KBBOT_AUTH__SECRET_KEY` in `.env`** (`.env.example` says how). Without it, every restart
+  makes a new one and access tokens stop working.
+- **The containers have their own data**, in Docker volumes, not in the folder `data/`: SQLite's
+  locks do not work reliably between Windows and a container. `docker compose down -v` deletes it.
+- Every start brings the database up to date first.
+- If port 3000 is taken: `$env:KBBOT_WEB_PORT = 3100` before `docker compose up`.
+
+Demo data (see above for what it is):
+
+```powershell
+docker compose exec backend python scripts/seed_shop_db.py
+docker compose exec backend python scripts/load_sql_examples.py --limit 50
+docker compose exec backend python scripts/load_hf_datasets.py --limit 2000
+```
+
+Or copy the data and the embedding model of this PC. Stop the backend that runs without Docker
+first. **This replaces the data in the containers:**
+
+```powershell
+docker compose stop backend
+docker compose run --rm --no-deps -v "${PWD}/data:/pc:ro" backend sh docker/copy_data.sh
+docker compose up -d --wait
+```
+
+A local language model as a fallback for Groq (`KBBOT_LLM__FALLBACK_ENABLED=true` in `.env`):
+
+```powershell
+docker compose --profile ollama up -d --wait
+docker compose exec ollama ollama pull qwen2.5:7b-instruct   # the model in KBBOT_LLM__FALLBACK_MODEL
+```
+
+To use an Ollama that already runs on this PC instead, set
+`KBBOT_DOCKER_OLLAMA_URL=http://host.docker.internal:11434/v1` in `.env` and leave the profile out.
+
+**Before others can use it:** the site only answers on this computer. Put a reverse proxy with HTTPS
+in front of port 3000. It must *replace* `X-Forwarded-For` with the visitor's real address (the
+login limits count by it) and send `Strict-Transport-Security`. Set `KBBOT_APP__ENV=production`; the
+backend then refuses to start without a secret key. Never publish the backend's port, and never run
+more than one backend: its locks and limits live in memory.
