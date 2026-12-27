@@ -1,7 +1,7 @@
 {
  "name": "baseline",
  "started_at": "2026-12-25T08:02:43.647369Z",
- "updated_at": "2026-12-25T08:15:38.582799Z",
+ "updated_at": "2026-12-27T07:11:28.154694Z",
  "commit": "261f0d3-dirty",
  "config": {
   "model": "openai/gpt-oss-120b",
@@ -1315,6 +1315,570 @@
    "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"status\": \"shipped\", \"total\": 1410.0}]",
    "sources": [
     "Shop data: [{'status': 'shipped', 'total': 1410.0}]"
+   ]
+  },
+  "sql-order-items": {
+   "category": "sql",
+   "question": "Which products are in order ORD-102980, and how many of each?",
+   "answerable": true,
+   "answer": "- Teer Spice Mix Chicken Curry – 4 units[1]  \n- Deli Ball Pen Pack 10 pcs – 1 unit[1]  \n- Teer Spice Mix Biryani – 3 units[1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "Which products are in order ORD-102980, and how many of each?",
+   "sql": "SELECT p.id, p.sku, p.name, oi.quantity FROM orders AS o JOIN order_items AS oi ON oi.order_id = o.id JOIN products AS p ON p.id = oi.product_id WHERE o.order_number = 'ORD-102980'",
+   "sql_error": null,
+   "rows": [
+    [
+     150,
+     "GRO-0150",
+     "Teer Spice Mix Chicken Curry",
+     4
+    ],
+    [
+     85,
+     "BOO-0085",
+     "Deli Ball Pen Pack 10 pcs",
+     1
+    ],
+    [
+     178,
+     "GRO-0178",
+     "Teer Spice Mix Biryani",
+     3
+    ]
+   ],
+   "total_ms": 3401.8,
+   "first_token_ms": 3354.3,
+   "waited_ms": 0.0,
+   "llm_calls": 3,
+   "tokens": 3583,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly lists all three products from the reference with their exact quantities and does not contain any contradictions or invented facts.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"name\": \"Teer Spice Mix Chicken Curry\", \"quantity\": 4}, {\"name\": \"Deli Ball Pen Pack 10 pcs\", \"quantity\": 1}, {\"name\": \"Teer Spice Mix Biryani\", \"quantity\": 3}]",
+   "sources": [
+    "Shop data: [{'id': 150, 'sku': 'GRO-0150', 'name': 'Teer Spice Mix Chicken Curry', 'quantity': 4}, {'id': 85, 'sku': 'BOO-0085', 'name': 'Deli Ball Pen Pack 10 pcs', 'quantity': 1}, {'id': 178, 'sku': 'GRO-0178', 'name': 'Teer Spice Mix Biryani', 'quantity': 3}]"
+   ]
+  },
+  "sql-never-ordered": {
+   "category": "sql",
+   "question": "How many registered customers have never placed an order?",
+   "answerable": true,
+   "answer": "100 registered customers have never placed an order. [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "How many registered customers have never placed an order?",
+   "sql": "SELECT COUNT(*) AS never_ordered_customers FROM customers c WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id)",
+   "sql_error": null,
+   "rows": [
+    [
+     100
+    ]
+   ],
+   "total_ms": 2304.6,
+   "first_token_ms": 2290.8,
+   "waited_ms": 0.0,
+   "llm_calls": 2,
+   "tokens": 2840,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies the number of registered customers who have never placed an order as 100, which matches the reference data.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"COUNT(*)\": 100}]",
+   "sources": [
+    "Shop data: [{'never_ordered_customers': 100}]"
+   ]
+  },
+  "sql-second-city": {
+   "category": "sql",
+   "question": "Apart from Dhaka, in which city do most of our customers live?",
+   "answerable": true,
+   "answer": "The city with the most customers, aside from Dhaka, is **Chattogram**[1].",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "Apart from Dhaka, in which city do most of our customers live?",
+   "sql": "SELECT city, COUNT(*) AS customer_count FROM customers WHERE city <> 'Dhaka' GROUP BY city ORDER BY customer_count DESC LIMIT 1",
+   "sql_error": null,
+   "rows": [
+    [
+     "Chattogram",
+     75
+    ]
+   ],
+   "total_ms": 1944.0,
+   "first_token_ms": 1909.6,
+   "waited_ms": 0.0,
+   "llm_calls": 3,
+   "tokens": 3382,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies Chattogram as the city with the most customers apart from Dhaka, which matches the reference and source data.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"city\": \"Chattogram\"}]",
+   "sources": [
+    "Shop data: [{'city': 'Chattogram', 'customer_count': 75}]"
+   ]
+  },
+  "sql-bkash-failed": {
+   "category": "sql",
+   "question": "What percentage of all bKash payments failed, to one decimal place?",
+   "answerable": true,
+   "answer": "The percentage of bKash payments that failed is **2.8 %**[1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "What percentage of all bKash payments failed, to one decimal place?",
+   "sql": "SELECT ROUND(100.0 * SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) / COUNT(*), 1) AS failed_pct FROM payments WHERE method = 'bkash'",
+   "sql_error": null,
+   "rows": [
+    [
+     2.8
+    ]
+   ],
+   "total_ms": 2302.1,
+   "first_token_ms": 2280.5,
+   "waited_ms": 15769.0,
+   "llm_calls": 3,
+   "tokens": 3680,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly states the percentage of failed bKash payments as 2.8%, which matches the reference data exactly.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"ROUND(100.0 * SUM(status = 'failed') / COUNT(*), 1)\": 2.8}]",
+   "sources": [
+    "Shop data: [{'failed_pct': 2.8}]"
+   ]
+  },
+  "sql-returns-wrong-size": {
+   "category": "sql",
+   "question": "How many returns were made because of the wrong size?",
+   "answerable": true,
+   "answer": "27 returns were made because of the wrong size. [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "How many returns were made because of the wrong size?",
+   "sql": "SELECT COUNT(*) AS wrong_size_returns FROM returns WHERE reason = 'Wrong size'",
+   "sql_error": null,
+   "rows": [
+    [
+     27
+    ]
+   ],
+   "total_ms": 1286.0,
+   "first_token_ms": 1269.8,
+   "waited_ms": 20626.0,
+   "llm_calls": 2,
+   "tokens": 2778,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly states the number of returns due to wrong size (27) as provided in the reference and sources.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"COUNT(*)\": 27}]",
+   "sources": [
+    "Shop data: [{'wrong_size_returns': 27}]"
+   ]
+  },
+  "sql-busiest-month": {
+   "category": "sql",
+   "question": "In which month of 2026 were the most orders placed?",
+   "answerable": true,
+   "answer": "The month with the most orders in 2026 was **July 2026** (2026-07) with 210 orders. [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "In which month of 2026 were the most orders placed?",
+   "sql": "SELECT strftime('%Y-%m', order_date) AS month, COUNT(*) AS orders FROM orders WHERE strftime('%Y', order_date) = '2026' GROUP BY month ORDER BY orders DESC LIMIT 1",
+   "sql_error": null,
+   "rows": [
+    [
+     "2026-07",
+     210
+    ]
+   ],
+   "total_ms": 4227.3,
+   "first_token_ms": 4187.6,
+   "waited_ms": 0.0,
+   "llm_calls": 3,
+   "tokens": 3509,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies July 2026 as the month with the most orders, matching the reference and source data.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"month\": \"2026-07\"}]",
+   "sources": [
+    "Shop data: [{'month': '2026-07', 'orders': 210}]"
+   ]
+  },
+  "sql-discounts-this-month": {
+   "category": "sql",
+   "question": "How much discount have we given in total on orders placed this month, including cancelled ones?",
+   "answerable": true,
+   "answer": "The total discount given on orders placed this month (including any cancelled orders) is **৳7,420.0**[1].",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "How much discount have we given in total on orders placed this month, including cancelled ones?",
+   "sql": "SELECT ROUND(COALESCE(SUM(discount),0),2) AS total_discount FROM orders WHERE order_date >= date('now','start of month') AND order_date < date('now','start of month','+1 month')",
+   "sql_error": null,
+   "rows": [
+    [
+     7420.0
+    ]
+   ],
+   "total_ms": 1816.6,
+   "first_token_ms": 1781.3,
+   "waited_ms": 0.0,
+   "llm_calls": 2,
+   "tokens": 3057,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies the total discount amount as 7,420.0 Taka, which matches the reference data, and explicitly confirms that cancelled orders are included as requested.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"SUM(discount)\": 7420.0}]",
+   "sources": [
+    "Shop data: [{'total_discount': 7420.0}]"
+   ]
+  },
+  "sql-samsung-stock": {
+   "category": "sql",
+   "question": "How many Samsung units do we have in stock altogether?",
+   "answerable": true,
+   "answer": "We have **263 Samsung units** in stock altogether. [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "How many Samsung units do we have in stock altogether?",
+   "sql": "SELECT SUM(stock_quantity) AS total_stock FROM products WHERE brand = 'Samsung'",
+   "sql_error": null,
+   "rows": [
+    [
+     263
+    ]
+   ],
+   "total_ms": 1746.3,
+   "first_token_ms": 1731.5,
+   "waited_ms": 11409.0,
+   "llm_calls": 2,
+   "tokens": 2703,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The assistant correctly states the total stock quantity of 263 units, which matches the reference data.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"SUM(stock_quantity)\": 263}]",
+   "sources": [
+    "Shop data: [{'total_stock': 263}]"
+   ]
+  },
+  "sql-free-delivery-reached": {
+   "category": "sql",
+   "question": "From what order amount is delivery free, and how many orders last month reached that amount?",
+   "answerable": true,
+   "answer": "Delivery becomes free for orders of **৳5,000 or more**[1].  \nLast month, **14 orders** met that threshold[6].",
+   "answered": true,
+   "error": null,
+   "route": "hybrid",
+   "standalone_question": "From what order amount is delivery free, and how many orders last month reached that amount?",
+   "sql": "SELECT 5000 AS free_delivery_threshold, COUNT(*) AS orders_with_free_delivery FROM orders WHERE total >= 5000 AND shipping_fee = 0 AND order_date >= date('now','start of month','-1 month') AND order_date < date('now','start of month')",
+   "sql_error": null,
+   "rows": [
+    [
+     5000,
+     14
+    ]
+   ],
+   "total_ms": 2804.2,
+   "first_token_ms": 2762.6,
+   "waited_ms": 27075.0,
+   "llm_calls": 3,
+   "tokens": 4311,
+   "retrieval_hit": true,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly states the free delivery threshold of ৳5,000 and the number of orders (14) that met this criterion last month, matching the reference and sources.",
+   "reference": "Delivery is free for orders of ৳5,000 or more.\nResult of the right query on the shop's data (amounts in taka, ৳): [{\"COUNT(*)\": 14}]",
+   "sources": [
+    "Delivery > Delivery charges\n\nDelivery inside Dhaka costs ৳60. Delivery to any other district costs ৳120. The charge is per order, not per item.\n\nDelivery is free for orders of ৳5,000 or more. The amount counts before any voucher is taken off.",
+    "Delivery > Express delivery\n\nExpress delivery is available inside Dhaka only. Orders placed before 12 noon arrive on the same day. Express delivery costs ৳150 and is never free, whatever the order amount.",
+    "Cancelling and changing orders > Cancel an order\n\nI understand that you want to cancel purchase [Order Number], and I am sorry for the inconvenience. Please follow these steps:\n\n1. Log in to your account and open \"[My Orders Section]\".\n2. Choose the order [Order Number].\n3. Press \"[Cancel Order]\" and confirm.\n\nYou can cancel an order free of charge until it is dispatched. If you have any questions, our team is happy to help you during [Customer Support Hours].",
+    "Payments > Bank transfer\n\nTransfer the amount within 3 days and write the order number in the reference. We cancel orders that are not paid by then.",
+    "Payments > Cash on delivery\n\nCash on delivery is possible for orders up to ৳20,000. Larger orders must be paid in advance.",
+    "Shop data: [{'free_delivery_threshold': 5000, 'orders_with_free_delivery': 14}]"
+   ]
+  },
+  "bn-damaged": {
+   "category": "bangla",
+   "question": "পণ্য ভাঙা অবস্থায় পেলে কত সময়ের মধ্যে জানাতে হবে?",
+   "answerable": true,
+   "answer": "পণ্য ভাঙা অবস্থায় পেলে ডেলিভারির ৪৮ ঘণ্টার মধ্যে জানাতে হবে।[3]",
+   "answered": true,
+   "error": null,
+   "route": "rag",
+   "standalone_question": "পণ্য ভাঙা অবস্থায় পেলে কত সময়ের মধ্যে জানাতে হবে?",
+   "sql": null,
+   "sql_error": null,
+   "rows": [],
+   "total_ms": 1395.5,
+   "first_token_ms": 1352.6,
+   "waited_ms": 14432.0,
+   "llm_calls": 2,
+   "tokens": 2042,
+   "retrieval_hit": true,
+   "sql_correct": null,
+   "correct": true,
+   "reason": "The answer correctly states the 48-hour timeframe for reporting damaged items as per the reference and sources. Although it omits the requirement to include a photo, the core question regarding the time limit is answered accurately and directly.",
+   "reference": "ডেলিভারির ৪৮ ঘণ্টার মধ্যে, ছবিসহ।",
+   "sources": [
+    "পিকআপ পয়েন্ট > খরচ ও সময়\n\nপিকআপ পয়েন্ট থেকে পণ্য নিলে কোনো ডেলিভারি চার্জ লাগে না। পণ্য পৌঁছালে আমরা এসএমএস পাঠাই, এরপর ৫ দিনের মধ্যে পণ্যটি নিতে হবে।",
+    "পিকআপ পয়েন্ট > কী সঙ্গে আনবেন\n\nঅর্ডার নম্বর এবং জাতীয় পরিচয়পত্র বা অন্য কোনো ছবিসহ পরিচয়পত্র সঙ্গে আনুন। অন্য কেউ পণ্য নিতে এলে তাকে এসএমএসের কোডটি দেখাতে হবে।",
+    "Returns and refunds > Damaged or wrong items\n\nTell us within 48 hours of delivery if an item arrived damaged or is the wrong one, and add a photo. We send a replacement free of charge, or refund you if the item is out of stock.",
+    "Warranty > How to claim\n\nTake the product and the invoice to a service centre of the brand. If there is none in your district, send it to us and we pass it on. A repair takes up to 15 working days.",
+    "Returns and refunds > Condition of returned items\n\nItems must be unused and in their original packaging, with all labels attached. Send the invoice along, or write the order number on the parcel."
+   ]
+  },
+  "bn-pickup-sylhet": {
+   "category": "bangla",
+   "question": "সিলেটে আপনাদের পিকআপ পয়েন্ট কোথায়?",
+   "answerable": true,
+   "answer": "সিলেটের পিকআপ পয়েন্ট **জিন্দাবাজারে** অবস্থিত। [1]",
+   "answered": true,
+   "error": null,
+   "route": "rag",
+   "standalone_question": "সিলেটে আপনাদের পিকআপ পয়েন্ট কোথায়?",
+   "sql": null,
+   "sql_error": null,
+   "rows": [],
+   "total_ms": 1514.4,
+   "first_token_ms": 1503.1,
+   "waited_ms": 8863.0,
+   "llm_calls": 2,
+   "tokens": 1521,
+   "retrieval_hit": true,
+   "sql_correct": null,
+   "correct": true,
+   "reason": "The answer correctly identifies the pickup point location in Sylhet as Jindabazar, which matches the reference and sources.",
+   "reference": "জিন্দাবাজারে।",
+   "sources": [
+    "পিকআপ পয়েন্ট > পিকআপ পয়েন্ট কোথায়\n\nআমাদের পিকআপ পয়েন্ট আছে ঢাকার মিরপুর ও উত্তরায়, চট্টগ্রামের আগ্রাবাদে এবং সিলেটের জিন্দাবাজারে।",
+    "পিকআপ পয়েন্ট > খোলার সময়\n\nপিকআপ পয়েন্ট শনিবার থেকে বৃহস্পতিবার সকাল ১০টা থেকে রাত ৮টা পর্যন্ত খোলা। শুক্রবার বন্ধ।",
+    "পিকআপ পয়েন্ট > খরচ ও সময়\n\nপিকআপ পয়েন্ট থেকে পণ্য নিলে কোনো ডেলিভারি চার্জ লাগে না। পণ্য পৌঁছালে আমরা এসএমএস পাঠাই, এরপর ৫ দিনের মধ্যে পণ্যটি নিতে হবে।",
+    "পিকআপ পয়েন্ট > কী সঙ্গে আনবেন\n\nঅর্ডার নম্বর এবং জাতীয় পরিচয়পত্র বা অন্য কোনো ছবিসহ পরিচয়পত্র সঙ্গে আনুন। অন্য কেউ পণ্য নিতে এলে তাকে এসএমএসের কোডটি দেখাতে হবে।",
+    "Returns and refunds > Who pays for the return\n\nThe pick-up is free if the item is damaged, faulty or not what you ordered. If you changed your mind, we take ৳80 off your refund for the pick-up."
+   ]
+  },
+  "bn-pickup-friday": {
+   "category": "bangla",
+   "question": "শুক্রবারে কি পিকআপ পয়েন্ট থেকে পণ্য নেওয়া যাবে?",
+   "answerable": true,
+   "answer": "না, শুক্রবার পিকআপ পয়েন্ট বন্ধ থাকে এবং সেদিন পণ্য নেওয়া যাবে না। [1]",
+   "answered": true,
+   "error": null,
+   "route": "rag",
+   "standalone_question": "শুক্রবারে কি পিকআপ পয়েন্ট থেকে পণ্য নেওয়া যাবে?",
+   "sql": null,
+   "sql_error": null,
+   "rows": [],
+   "total_ms": 1353.8,
+   "first_token_ms": 1309.4,
+   "waited_ms": 10149.0,
+   "llm_calls": 2,
+   "tokens": 1511,
+   "retrieval_hit": true,
+   "sql_correct": null,
+   "correct": true,
+   "reason": "The answer correctly states that the pickup point is closed on Friday and items cannot be collected, which matches the reference and sources.",
+   "reference": "না, পিকআপ পয়েন্ট শুক্রবার বন্ধ থাকে।",
+   "sources": [
+    "পিকআপ পয়েন্ট > খোলার সময়\n\nপিকআপ পয়েন্ট শনিবার থেকে বৃহস্পতিবার সকাল ১০টা থেকে রাত ৮টা পর্যন্ত খোলা। শুক্রবার বন্ধ।",
+    "পিকআপ পয়েন্ট > খরচ ও সময়\n\nপিকআপ পয়েন্ট থেকে পণ্য নিলে কোনো ডেলিভারি চার্জ লাগে না। পণ্য পৌঁছালে আমরা এসএমএস পাঠাই, এরপর ৫ দিনের মধ্যে পণ্যটি নিতে হবে।",
+    "পিকআপ পয়েন্ট > কী সঙ্গে আনবেন\n\nঅর্ডার নম্বর এবং জাতীয় পরিচয়পত্র বা অন্য কোনো ছবিসহ পরিচয়পত্র সঙ্গে আনুন। অন্য কেউ পণ্য নিতে এলে তাকে এসএমএসের কোডটি দেখাতে হবে।",
+    "পিকআপ পয়েন্ট > পিকআপ পয়েন্ট কোথায়\n\nআমাদের পিকআপ পয়েন্ট আছে ঢাকার মিরপুর ও উত্তরায়, চট্টগ্রামের আগ্রাবাদে এবং সিলেটের জিন্দাবাজারে।",
+    "Returns and refunds > How to start a return\n\nOpen \"My orders\" in your account, choose the item and press \"Return item\". Our courier picks it up within 2 working days."
+   ]
+  },
+  "bn-banglish-refund": {
+   "category": "bangla",
+   "question": "bkash e refund pete koto din lage?",
+   "answerable": true,
+   "answer": "Refunds to bKash usually take **1 to 2 working days** after we have checked the returned item (which we do within 3 working days)[2].",
+   "answered": true,
+   "error": null,
+   "route": "rag",
+   "standalone_question": "bkash e refund pete koto din lage?",
+   "sql": null,
+   "sql_error": null,
+   "rows": [],
+   "total_ms": 1640.0,
+   "first_token_ms": 1619.4,
+   "waited_ms": 8332.0,
+   "llm_calls": 2,
+   "tokens": 1559,
+   "retrieval_hit": true,
+   "sql_correct": null,
+   "correct": true,
+   "reason": "The answer correctly states the 1 to 2 working days timeframe for bKash refunds and accurately includes the condition that this period starts after the item is checked (within 3 working days), matching the reference and sources.",
+   "reference": "1 to 2 working days, after the returned item was checked (within 3 working days).",
+   "sources": [
+    "Returns and refunds > Refunds for cash on delivery\n\nIf you paid in cash, we refund you to a bKash or Nagad number of your choice. We do not refund in cash.",
+    "Returns and refunds > How long a refund takes\n\nWe check a returned item within 3 working days. After that, refunds to bKash and Nagad take 1 to 2 working days, and refunds to a card or bank account take 7 to 10 working days.",
+    "Returns and refunds > Who pays for the return\n\nThe pick-up is free if the item is damaged, faulty or not what you ordered. If you changed your mind, we take ৳80 off your refund for the pick-up.",
+    "Payments > Ways to pay\n\nYou can pay with bKash, Nagad, a Visa or Mastercard card, a bank transfer, or cash on delivery.",
+    "Returns and refunds > Damaged or wrong items\n\nTell us within 48 hours of delivery if an item arrived damaged or is the wrong one, and add a photo. We send a replacement free of charge, or refund you if the item is out of stock."
+   ]
+  },
+  "bn-unknown-app": {
+   "category": "bangla",
+   "question": "আপনাদের কি কোনো মোবাইল অ্যাপ আছে?",
+   "answerable": false,
+   "answer": "দুঃখিত, এই প্রশ্নের উত্তর আমার জানা নেই। অনুগ্রহ করে আমাদের সাপোর্ট টিমের সাথে যোগাযোগ করুন, অথবা প্রশ্নটি অন্যভাবে করে দেখুন।",
+   "answered": false,
+   "error": null,
+   "route": "rag",
+   "standalone_question": "আপনাদের কি কোনো মোবাইল অ্যাপ আছে?",
+   "sql": null,
+   "sql_error": null,
+   "rows": [],
+   "total_ms": 1190.6,
+   "first_token_ms": 1190.6,
+   "waited_ms": 11406.0,
+   "llm_calls": 2,
+   "tokens": 1482,
+   "retrieval_hit": null,
+   "sql_correct": null,
+   "correct": true,
+   "reason": "Said \"I don't know\"",
+   "reference": "The shop's documents and data do not have the answer to this question.",
+   "sources": [
+    "পিকআপ পয়েন্ট > কী সঙ্গে আনবেন\n\nঅর্ডার নম্বর এবং জাতীয় পরিচয়পত্র বা অন্য কোনো ছবিসহ পরিচয়পত্র সঙ্গে আনুন। অন্য কেউ পণ্য নিতে এলে তাকে এসএমএসের কোডটি দেখাতে হবে।",
+    "পিকআপ পয়েন্ট > পিকআপ পয়েন্ট কোথায়\n\nআমাদের পিকআপ পয়েন্ট আছে ঢাকার মিরপুর ও উত্তরায়, চট্টগ্রামের আগ্রাবাদে এবং সিলেটের জিন্দাবাজারে।",
+    "পিকআপ পয়েন্ট > খরচ ও সময়\n\nপিকআপ পয়েন্ট থেকে পণ্য নিলে কোনো ডেলিভারি চার্জ লাগে না। পণ্য পৌঁছালে আমরা এসএমএস পাঠাই, এরপর ৫ দিনের মধ্যে পণ্যটি নিতে হবে।",
+    "Account and privacy > Forgotten password\n\nPress \"Forgot password\" on the login page and enter your phone number. You get a code by SMS that is valid for 10 minutes.",
+    "Delivery > Tracking a parcel\n\nYou get an SMS with a tracking link when the parcel leaves our warehouse. The same link is under \"My orders\" in your account."
+   ]
+  },
+  "bn-orders-today": {
+   "category": "bangla",
+   "question": "আজকে এখন পর্যন্ত কয়টি অর্ডার এসেছে?",
+   "answerable": true,
+   "answer": "আজকে এখন পর্যন্ত **৩টি** অর্ডার এসেছে। [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "আজকে এখন পর্যন্ত কয়টি অর্ডার এসেছে?",
+   "sql": "SELECT COUNT(*) AS today_orders FROM orders WHERE date(order_date) = date('now')",
+   "sql_error": null,
+   "rows": [
+    [
+     3
+    ]
+   ],
+   "total_ms": 1634.5,
+   "first_token_ms": 1617.4,
+   "waited_ms": 17306.0,
+   "llm_calls": 2,
+   "tokens": 2930,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly states that there have been 3 orders today, which matches the reference data and the source.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"COUNT(*)\": 3}]",
+   "sources": [
+    "Shop data: [{'today_orders': 3}]"
+   ]
+  },
+  "bn-order-lookup": {
+   "category": "bangla",
+   "question": "ORD-102992 অর্ডারটি এখন কী অবস্থায় আছে?",
+   "answerable": true,
+   "answer": "ORD-102992 অর্ডারটি বর্তমানে **processing** অবস্থায় আছে। [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "ORD-102992 অর্ডারটি এখন কী অবস্থায় আছে?",
+   "sql": "SELECT status FROM orders WHERE order_number = 'ORD-102992'",
+   "sql_error": null,
+   "rows": [
+    [
+     "processing"
+    ]
+   ],
+   "total_ms": 1148.6,
+   "first_token_ms": 1113.9,
+   "waited_ms": 18303.0,
+   "llm_calls": 2,
+   "tokens": 2983,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies the order status as 'processing', which matches the reference data exactly.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"status\": \"processing\"}]",
+   "sources": [
+    "Shop data: [{'status': 'processing'}]"
+   ]
+  },
+  "bn-most-expensive-phone": {
+   "category": "bangla",
+   "question": "আমাদের সবচেয়ে দামি মোবাইল ফোন কোনটি?",
+   "answerable": true,
+   "answer": "সর্বোচ্চ দামের মোবাইল ফোন হল **Symphony Smartphone 256GB**, যার মূল্য **৭৩,২৫০ টাকা**।[1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "আমাদের সবচেয়ে দামি মোবাইল ফোন কোনটি?",
+   "sql": "SELECT p.name AS product, p.price AS price_bdt FROM products AS p JOIN categories AS c ON c.id = p.category_id WHERE c.name LIKE '%Mobile%' ORDER BY p.price DESC LIMIT 1",
+   "sql_error": null,
+   "rows": [
+    [
+     "Symphony Smartphone 256GB",
+     73250.0
+    ]
+   ],
+   "total_ms": 2222.4,
+   "first_token_ms": 2149.3,
+   "waited_ms": 24290.0,
+   "llm_calls": 3,
+   "tokens": 3637,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies the most expensive mobile phone as the Symphony Smartphone 256GB and provides the correct price of 73,250 Taka, matching the reference and source data.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"name\": \"Symphony Smartphone 256GB\"}]",
+   "sources": [
+    "Shop data: [{'product': 'Symphony Smartphone 256GB', 'price_bdt': 73250.0}]"
+   ]
+  },
+  "bn-customers-follow-up": {
+   "category": "bangla",
+   "question": "খুলনায় আমাদের কতজন গ্রাহক আছে? / আর গাজীপুরে?",
+   "answerable": true,
+   "answer": "গাজীপুরে আমাদের **২৫জন** গ্রাহক আছে। [1]",
+   "answered": true,
+   "error": null,
+   "route": "sql",
+   "standalone_question": "গাজীপুরে আমাদের কতজন গ্রাহক আছে?",
+   "sql": "SELECT COUNT(*) AS customers FROM customers WHERE city = 'Gazipur'",
+   "sql_error": null,
+   "rows": [
+    [
+     25
+    ]
+   ],
+   "total_ms": 2095.4,
+   "first_token_ms": 2069.3,
+   "waited_ms": 23470.0,
+   "llm_calls": 3,
+   "tokens": 3371,
+   "retrieval_hit": null,
+   "sql_correct": true,
+   "correct": true,
+   "reason": "The answer correctly identifies the number of customers in Gazipur as 25, which matches the reference data.",
+   "reference": "Result of the right query on the shop's data (amounts in taka, ৳): [{\"COUNT(*)\": 25}]",
+   "sources": [
+    "Shop data: [{'customers': 25}]"
    ]
   }
  }
