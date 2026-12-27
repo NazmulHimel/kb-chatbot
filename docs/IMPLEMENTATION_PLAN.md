@@ -6,7 +6,7 @@ This file is the project-owned execution plan. `docs/DEVELOPMENT_PROMPTS.md` is 
 
 - Phase 1, Prompts 1-5: implemented and committed.
 - Phase 2: Step 0 (prep), 6.1 (parsers), 6.2 (chunker), 6.3 (ingest/delete use cases), 6.4 (job queue, URL fetcher), 6.5 (API routes) and 6.6 (Hugging Face loader, code) are done, and so is Prompt 7 (7.1 rank fusion, 7.2 Retrieve use case), plus 8.1 (shop database seed), 8.2 (read-only shop adapter), 8.3 (schema catalog and admin schema API), 8.4 (SQL examples loader), 8.5 (SQL validator) and 8.6 (SQL generation), so Prompt 8 is complete. Prompt 6 is complete; the real dataset load works since the fix of 2026-12-22 (see below). Prompt 9 (chat orchestration) is complete: 9.1 (guardrails and PII masking), 9.2 (follow-up rewriting), 9.3 (router), 9.4 (answer use case) and 9.5 (chat API with SSE). Prompt 10 (learning loop) is complete: 10.1 (feedback and auto-approval), 10.2 (review), 10.3 (gap report) and 10.4 (re-sync and scheduler). All code of Phase 2 is done. See [docs/plans/phase-02.md](plans/phase-02.md).
-- Backend quality gate: Ruff passes, strict MyPy passes, 1458 non-slow tests pass, 1 slow test is deselected by default, coverage is 98% statements.
+- Backend quality gate: Ruff passes, strict MyPy passes, 1752 non-slow tests pass, 2 (one `slow`, one `eval`) are deselected by default, coverage is 98% statements.
 - Frontend quality gate: `npm run check` in `frontend/` (needs Node 24) passes with 311 tests. Browser tests: `npm run e2e` (7 tests; starts the backend with fake models, a test user and a widget key, and a production build itself). All pass.
 - Identity since 13.2: tenant, user and role come only from the access token (`Authorization: Bearer …`, from `POST /api/v1/auth/login`). `X-Tenant-ID` and `X-User-ID` are no longer read. Since 13.3 the site keeps both tokens in `httpOnly` cookies and its forwarding route adds the access token; `/chat` needs a login, `/admin` an admin. Since 13.4 the widget needs a widget key (`data-key`); its visitors get a 30-minute visitor token and answers from documents only, unless the key allows shop data.
 - OpenAI SDK: pinned below 3.x for respx compatibility.
@@ -131,13 +131,17 @@ Detailed plan: [docs/plans/phase-03.md](plans/phase-03.md) (approved 2026-12-21)
 - [x] 14.1 Docker.
 - [x] 14.2 CI.
 - [x] 14.3 README and ADRs.
-- [ ] 14.4 Final check from a fresh clone.
+- [x] 14.4 Final check from a fresh clone.
 
 ## Recommended next task
 
-First finish the run `baseline` of the evaluation: 47 of the 60 questions are done, then Groq's daily limit was reached. In `backend`: `.\.venv\Scripts\python.exe scripts\eval.py run baseline`. Do this **before** changing anything in `backend/src`, the questions or the settings: a run is only continued with the same code. Then the user pushes the branch, so that CI (14.2) runs on GitHub for the first time; fix what it finds. Then 14.4, the final check from a fresh clone, on the branch `feature/phase-03`, see [the plan](plans/phase-03.md).
+All steps of the plan are done; the baseline evaluation is complete (58 of 60 right, `backend/tests/eval/results/baseline.json`). Open:
 
-**After the baseline run:** install the new package `onnxruntime` in `backend/.venv` (`.\.venv\Scripts\python.exe -m pip install -e ".[ml]" -c constraints.txt`). Until then scanned PDFs very probably fail outside Docker, see 14.1. PDFs with a text layer are not affected.
+1. **CI has never really run.** The first push (2026-12-25) started it, but GitHub refused every job: "your account is locked due to a billing issue". The user has to solve that on GitHub, then start the run again; fix what it finds.
+2. **The bot repeats promises from the demo FAQ** ("I'll check the status of your refund"), see 14.4 in [the plan](plans/phase-03.md). Needs a decision: a rule in the answer prompt, a new evaluation question and a second evaluation run (about two days on Groq's free plan).
+3. Merge `feature/phase-03` into `main` when CI is green. Only there the Docker images are built.
+
+`onnxruntime` was installed in `backend/.venv` on 2026-12-27, and `docker/check_ocr.py` reads its test picture there.
 
 **Still open for the user:** `data/app.db` was migrated to 0008 on 2026-12-23 with the user's permission (backup of the 0006 file first; 27 documents kept), and to 0009 (indexes only) the same day, again with permission and a backup (`data/app.before-0009.db`). It has no user yet, so nobody can log in on the real data. In `backend`, in PowerShell: `.\.venv\Scripts\python.exe scripts\create_admin.py --email <their e-mail>` and type the password at the hidden prompt. Optional: `KBBOT_AUTH__SECRET_KEY` in `.env` (see `.env.example`), so access tokens survive a backend restart. The frontend needs Node 24: it is installed with nvm (24.24.0), `nvm use 24` switches to it.
 

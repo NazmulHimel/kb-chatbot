@@ -56,8 +56,9 @@ that provide it. Locks, jobs and limits live in memory, so **run exactly one bac
 ## Start on Windows
 
 You need Python 3.11, [Node.js 24](https://nodejs.org) and a free API key from
-[Groq](https://console.groq.com/keys). The packages and the embedding model take about 5 GB. All
-commands are for PowerShell and start in the project folder.
+[Groq](https://console.groq.com/keys). The packages and the embedding model take about 7 GB. All
+commands are for PowerShell and start in the project folder. Its path may have **at most 49
+characters**, for example `C:\kb-chatbot`: Windows does not allow longer paths for the demo documents.
 
 **1. Backend**
 
@@ -71,7 +72,7 @@ py -3.11 -m venv .venv
 ```
 
 **2. Demo shop and demo documents** (more under [Load data](#load-data)). The first command that
-needs the embedding model downloads it, 2.3 GB:
+needs the embedding model downloads it, 4.5 GB (the model in two file formats):
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\seed_shop_db.py
@@ -123,7 +124,7 @@ docker compose down                   # stop; the data stays
 ```
 
 - **The first time takes a while.** The build downloads the Python packages, and the first start
-  downloads the embedding model (2.3 GB). The site opens before the model is there; the first
+  downloads the embedding model (4.5 GB). The site opens before the model is there; the first
   question waits for it. The images take about 4 GB, the backend up to 2.5 GB of memory.
 - **Set `KBBOT_AUTH__SECRET_KEY` in `.env`** (`.env.example` says how). Without it, every restart
   makes a new one and access tokens stop working.

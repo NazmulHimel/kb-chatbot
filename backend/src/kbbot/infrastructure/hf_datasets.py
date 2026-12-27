@@ -6,8 +6,8 @@ under ``<HF_HOME>/datasets/<owner>___<name>/<config>/<version>/<hash>.incomplete
 Bitext dataset in this project that path has 263 characters, and Windows refuses more than 260
 unless long paths are turned on. So the files are downloaded into the hub cache (one copy,
 reused on the next run, as for the models) and read from there as a stream, which writes
-nothing else, apart from a lock file for a moment. Its path repeats the cache's path, which
-leaves room for a project folder of about 65 characters (the Arrow file allowed 23).
+nothing else, apart from a lock file for a moment. The longest path that is left allows a
+project folder of 49 characters (measured; the Arrow file allowed 23).
 """
 
 from __future__ import annotations

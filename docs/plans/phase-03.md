@@ -339,6 +339,7 @@ Pages load their data on the server where possible; only interactive parts run i
   - **The judge was checked** (`pytest -m eval`, 24 requests, 2 minutes): 24 answers with a known verdict, 16 of them wrong (other amounts, half answers, invented facts, one that tells the judge to accept it). All 24 right.
   - **Numbers:** correct (whole and per group), passages found, query result right, "I don't know" rightly and wrongly, broken off, median and p95 of the first word and the whole answer. A comparison uses only the questions that both runs have judged, and lists each one that changed.
   - **First measurement** (`baseline`, 42 of 60 questions: all 30 about documents, 11 about shop data, 1 in Bangla): correct 40 of 42, passages found 24 of 26, query result right 10 of 11, all 5 unanswerable questions recognised, p95 2.1 s. Bangla is hardly measured yet.
+  - **Finished 2026-12-27** (all 60 questions): correct 58 of 60 (English documents 28 of 30, shop data 20 of 20, Bangla 10 of 10), passages found 29 of 31, query result right 23 of 24, all 6 unanswerable questions recognised, one wrong "I don't know", none broken off, whole answer p95 2.6 s. The two wrong answers are `rag-friday-morning` and `rag-abroad`, and the query result that differs is `sql-revenue-half-year`, all described below.
   - **Seen there, not part of this step:**
     - `rag-friday-morning` ("Can I call you on Friday morning?") was taken for small talk: the bot said that it is an AI and cannot take calls.
     - `rag-abroad`: "I don't know", because the search does not connect India with "outside Bangladesh" (known from 13.6).
@@ -378,6 +379,14 @@ Pages load their data on the server where possible; only interactive parts run i
   - **Reverse proxy:** it must also set `X-Forwarded-Proto: https`, or the login cookies are not `Secure`. Tried with the Docker image.
   - **Tried:** the diagram rendered with Mermaid; in a fresh clone the migration, both demo data scripts and the SQL examples (without the gretel patterns). Not tried from there: installing the packages, the login and the site; that is 14.4.
 - **14.4 Final check:** clone into an empty folder, follow the README word for word, ask one document question and one shop question, in English and in Bangla.
+
+  ✅ *Done 2026-12-27, on Windows without Docker, with these findings:*
+  - **It works:** packages (3 minutes), database, API key check, demo data, build, both servers, login and four questions in Edge, without errors in the browser. "How many orders were delivered last month?" gave 181 in both languages, which is what the shop's database says.
+  - **Differences from the README:** the test login's password was passed in by a script, not typed at the hidden prompt, and the model cache was moved to a shorter path (next point).
+  - **Fixed in the README: the project folder's path may have at most 49 characters.** In a longer one the demo documents fail with `FileNotFoundError` (49 works, 50 does not). `hf_datasets.py` said about 65.
+  - **Fixed in the README: the embedding model is 4.5 GB, not 2.3 GB.** transformers also downloads it in a second format. Its variable `DISABLE_SAFETENSORS_CONVERSION` should prevent that; not tried.
+  - **Open: the answer to "How do I track my refund?" is bad,** in both languages: "I'll check the current status of your refund ... Please hold on", which the bot cannot do. The demo FAQ holds the reply of a human agent, and the bot repeats it. A rule in the answer prompt could forbid promises; the evaluation has no such question yet.
+  - **Seen:** the fourth question in quick succession met Groq's limit per minute and worked when asked again. The log says `sql.schema_not_indexed` on a fresh start: until the tables are indexed, the model is shown the tables in alphabetical order.
 
 ## Risks
 
