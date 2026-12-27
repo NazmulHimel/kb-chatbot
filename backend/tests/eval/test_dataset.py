@@ -62,9 +62,9 @@ def numbers(text: str) -> set[str]:
 # --------------------------------------------------------------------------- the set
 
 
-def test_there_are_sixty_questions() -> None:
+def test_the_number_of_questions() -> None:
     assert Counter(q.category for q in QUESTIONS) == {
-        Category.RAG: 30,
+        Category.RAG: 31,
         Category.SQL: 20,
         Category.BANGLA: 10,
     }
@@ -72,7 +72,7 @@ def test_there_are_sixty_questions() -> None:
         Route.RAG: 30,
         Route.SQL: 23,
         Route.HYBRID: 1,
-        None: 6,
+        None: 7,
     }
     prefix = {Category.RAG: "rag-", Category.SQL: "sql-", Category.BANGLA: "bn-"}
     assert all(q.id.startswith(prefix[q.category]) for q in QUESTIONS)

@@ -205,7 +205,7 @@ sites only: a visitor could then ask for the revenue or for somebody else's orde
 
 ## Measure the answers
 
-60 fixed questions (documents, shop data, Bangla) with known answers. A second model grades them. The
+61 fixed questions (documents, shop data, Bangla) with known answers. A second model grades them. The
 run uses the settings of `.env` but documents and shop data of its own; it never touches `data`:
 
 ```powershell

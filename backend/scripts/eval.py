@@ -1,4 +1,4 @@
-"""Measure how good the bot's answers are: 60 fixed questions, graded, saved and compared.
+"""Measure how good the bot's answers are: 61 fixed questions, graded, saved and compared.
 
 It asks the real pipeline with the models and settings of .env, but over documents, shop data
 and a date of its own (tests/eval/). It never touches data/, except for the downloaded models.

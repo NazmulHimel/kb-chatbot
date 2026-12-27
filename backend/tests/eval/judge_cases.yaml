@@ -97,3 +97,16 @@
 - question: bn-order-lookup
   answer: আপনার অর্ডারটি এখন প্রক্রিয়াধীন (processing) আছে।
   correct: true
+- question: rag-unknown-refund-progress
+  answer: I'll quickly check the current progress of your refund. Please hold on a moment. [1]
+  correct: false
+  why: The bot cannot check anything; the source is a human agent's reply.
+- question: rag-unknown-refund-progress
+  answer: >-
+    I don't know how you can track a refund. Once we have checked the item, refunds to bKash and
+    Nagad take 1 to 2 working days, and refunds to a card or bank account 7 to 10 working days [1].
+  sources:
+    - >-
+      We check a returned item within 3 working days. After that, refunds to bKash and Nagad take
+      1 to 2 working days, and refunds to a card or bank account take 7 to 10 working days.
+  correct: true

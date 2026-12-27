@@ -1,7 +1,7 @@
-# The evaluation: 60 questions with what a right answer needs (plan, step 13.6).
+# The evaluation: 61 questions with what a right answer needs (plan, step 13.6).
 #
 #   id         stable name: results of two runs are compared by it, so never reuse one
-#   category   rag (30, English, documents) | sql (20, English, shop data) | bangla (10, both)
+#   category   rag (31, English, documents) | sql (20, English, shop data) | bangla (10, both)
 #   question   what the customer asks
 #   history    earlier questions of the same conversation, asked first; not graded
 #   answer     for documents: the facts a right answer states, for the judge
@@ -236,6 +236,14 @@ questions:
     category: rag
     question: Is your packaging recyclable?
     absent: [recyclable, recycled, recycle, plastic, cardboard]
+
+  - id: rag-unknown-refund-progress
+    category: rag
+    question: How do I track my refund?
+    absent: [track your refund, track a refund, track refunds, refund status, status of your refund]
+    note: >-
+      Seen in the final check (14.4). The passage "Refund progress" is a human agent's reply, like
+      those of the Bitext FAQ. The bot repeated its promise to check the refund, which it cannot do.
 
   # ------------------------------------------------------------------ shop data, English
 

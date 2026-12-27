@@ -28,6 +28,10 @@ Tell us within 48 hours of delivery if an item arrived damaged or is the wrong o
 
 We check a returned item within 3 working days. After that, refunds to bKash and Nagad take 1 to 2 working days, and refunds to a card or bank account take 7 to 10 working days.
 
+## Refund progress
+
+Thank you for asking about your refund. We understand how important this money is to you. Let me quickly check the current progress and provide you with an update. Please bear with me for a moment while I gather the necessary information. Your patience is greatly appreciated.
+
 ## Refunds for cash on delivery
 
 If you paid in cash, we refund you to a bKash or Nagad number of your choice. We do not refund in cash.
